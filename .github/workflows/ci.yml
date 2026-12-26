@@ -2,6 +2,15 @@ name: Continuous Integration
 
 on:
   workflow_dispatch:
+    inputs:
+      central_version:
+        description: Existing Android version to sign again (leave blank for ordinary CI)
+        type: string
+        required: false
+      central_publish:
+        description: Submit that existing version to Maven Central after signing
+        type: boolean
+        default: false
   pull_request:
     branches:
       - master
@@ -500,15 +509,58 @@ jobs:
         run: bash scripts/kotlin-publish.sh
 
   kotlin-central:
-    needs: kotlin-release
+    name: Sign Android for Maven Central
+    needs: [build, kotlin-release]
     if: >-
-      !cancelled() && needs.kotlin-release.result == 'success' &&
-      needs.kotlin-release.outputs.version != ''
+      !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/master' &&
+      ((github.event_name == 'push' && needs.kotlin-release.result == 'success' &&
+        needs.kotlin-release.outputs.version != '') ||
+       (github.event_name == 'workflow_dispatch' && inputs.central_version != ''))
     permissions:
       contents: read
-    uses: ./.github/workflows/kotlin-central.yml
-    with:
-      version: ${{ needs.kotlin-release.outputs.version }}
+    environment: maven-central
+    concurrency: maven-central
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RELEASE_VERSION: ${{ needs.kotlin-release.outputs.version || inputs.central_version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Match the source tag to the publication
+        run: |
+          [[ "$RELEASE_VERSION" =~ ^0\.1\.[0-9]+$ ]]
+          source_commit=$(git rev-parse "refs/tags/kotlin-v$RELEASE_VERSION^{commit}")
+          git merge-base --is-ancestor "$source_commit" "$GITHUB_SHA"
+          path="io/github/doradsoft/flip-book/$RELEASE_VERSION"
+          revision=$(git log -1 --format=%H origin/maven -- "$path")
+          test -n "$revision"
+          test "$(git log -1 --format=%s "$revision")" = "Publish io.github.doradsoft:flip-book:$RELEASE_VERSION from $source_commit"
+          mkdir staged
+          git archive "$revision" -- "$path" | tar -x -C staged
+
+      - name: Sign the released artifacts and verify the bundle
+        env:
+          SIGNING_KEY: ${{ secrets.MAVEN_SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.MAVEN_SIGNING_PASSWORD }}
+        run: bash scripts/kotlin-sign.sh
+
+      - name: Retain the signed public bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: central-${{ env.RELEASE_VERSION }}
+          path: central.zip
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Submit the signed bundle and await publication
+        if: github.event_name == 'push' || inputs.central_publish
+        env:
+          CENTRAL_CREDENTIALS: ${{ secrets.CENTRAL_CREDENTIALS }}
+        run: node scripts/kotlin-central.mjs
 
   swift-release:
     name: Tag Swift package

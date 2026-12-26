@@ -55,7 +55,9 @@ The local repository is in `kotlin/build/repository`. The generated AAR, sources
 
 The master-only `maven-central` GitHub environment holds `MAVEN_SIGNING_KEY`, `MAVEN_SIGNING_PASSWORD` and `CENTRAL_CREDENTIALS`. The last secret contains the Central Portal token pair in `username:password` format. Renew it in [Sonatype](https://central.sonatype.com/usertoken) before expiry.
 
-The [Central workflow](https://github.com/doradsoft/flip-book/actions/workflows/kotlin-central.yml) checks the source tag, signs the archived Android files and submits the bundle for automatic publication. Verify signatures with [the public key](https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x57527E3F3147878F2E45803E53DDC53A45CFDF8C), fingerprint `57527E3F3147878F2E45803E53DDC53A45CFDF8C`. For a failed upload, check [deployment status](https://central.sonatype.com/publishing/deployments) before retrying. If the release is unpublished, run the workflow from master with the existing Android version.
+After a new Android release, [Continuous Integration](https://github.com/doradsoft/flip-book/actions/workflows/ci.yml) checks the source tag, signs the archived files and submits the bundle for automatic publication. Verify signatures with [the public key](https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x57527E3F3147878F2E45803E53DDC53A45CFDF8C), fingerprint `57527E3F3147878F2E45803E53DDC53A45CFDF8C`.
+
+To test signing, run Continuous Integration on `master` with `central_version` set to an existing Android version. The job verifies the signatures and retains the signed bundle as a workflow artifact. For a failed upload, check [deployment status](https://central.sonatype.com/publishing/deployments) first. Enable `central_publish` only to retry an unpublished version.
 
 ## Web commands
 
