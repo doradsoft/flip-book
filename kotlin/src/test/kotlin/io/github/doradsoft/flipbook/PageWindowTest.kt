@@ -8,7 +8,7 @@ import org.junit.Test
 /** Realization and recycling without Android UI dependencies. */
 class PageWindowTest {
     private val pages = PageWindow<Any>()
-    private val turns = PageTurns(0..5, ReadingDirection.RIGHT_TO_LEFT)
+    private val turns = PageTurns(0..5, ReadingDirection.RIGHT_TO_LEFT, minimumFling = 0)
     private val detached = mutableListOf<Any>()
     private val bound = mutableListOf<Int>()
 

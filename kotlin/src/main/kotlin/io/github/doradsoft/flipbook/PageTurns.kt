@@ -13,7 +13,11 @@ enum class ReadingDirection(internal val forward: Int) {
 }
 
 /** Logical offsets increase toward the next page regardless of physical screen coordinates. */
-internal class PageTurns(private val pages: IntRange, private val direction: ReadingDirection) {
+internal class PageTurns(
+    private val pages: IntRange,
+    private val direction: ReadingDirection,
+    private val minimumFling: Int,
+) {
     init {
         require(!pages.isEmpty()) { "A book needs at least one page" }
     }
@@ -55,7 +59,6 @@ internal class PageTurns(private val pages: IntRange, private val direction: Rea
         offset: Float,
         width: Int,
         velocityX: Float,
-        minimumFling: Int,
         cancelled: Boolean,
     ): Int {
         if (cancelled || width <= 0 || offset == 0f) return position

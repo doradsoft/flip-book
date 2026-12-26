@@ -482,6 +482,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     concurrency: kotlin-release
+    outputs:
+      version: ${{ steps.publish.outputs.version }}
     permissions:
       contents: write
     steps:
@@ -494,7 +496,19 @@ jobs:
           node-version-file: package.json
       - uses: ./.github/actions/setup-kotlin
       - name: Publish the Android library and tag its source together
+        id: publish
         run: bash scripts/kotlin-publish.sh
+
+  kotlin-central:
+    needs: kotlin-release
+    if: >-
+      !cancelled() && needs.kotlin-release.result == 'success' &&
+      needs.kotlin-release.outputs.version != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/kotlin-central.yml
+    with:
+      version: ${{ needs.kotlin-release.outputs.version }}
 
   swift-release:
     name: Tag Swift package

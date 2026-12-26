@@ -75,7 +75,7 @@ test("Swift sources and manifest release only the Swift package", () => {
 	}
 	for (const file of [
 		"swift/Tests/FlipBookTests/Reader.swift",
-		"scripts/swift-tag.mts",
+		"scripts/swift-coverage.mts",
 		".swift-format",
 	]) {
 		assert.deepEqual(planChanges([file]), swiftChecks);
@@ -274,4 +274,16 @@ test("Only validated pushes distribute each selected platform, with distinct tag
 		readFileSync(".github/workflows/auto-bump-version.yml", "utf8"),
 		/startsWith\(github\.event\.release\.tag_name, 'v'\)/,
 	);
+});
+
+test("Android release stages a matching source tag and signs only the published artifacts", () => {
+	const release = readFileSync("scripts/kotlin-publish.sh", "utf8");
+	assert.ok(release.includes("git push --atomic origin"));
+	assert.ok(release.includes("scripts/platform-tag.mts kotlin"));
+	const central = readFileSync(".github/workflows/kotlin-central.yml", "utf8");
+	assert.ok(central.includes("if: github.ref == 'refs/heads/master'"));
+	assert.ok(central.includes("environment: maven-central"));
+	assert.ok(central.includes("git merge-base --is-ancestor"));
+	assert.ok(central.includes("git archive"));
+	assert.ok(!central.includes("gradlew"));
 });

@@ -36,3 +36,4 @@ git tag -a "$tag" "$GITHUB_SHA" -m "FlipBook Android $tag"
 publication=$(git -C "$repository" rev-parse HEAD)
 git push --atomic origin "$publication:refs/heads/maven" "refs/tags/$tag"
 echo "Published io.github.doradsoft:flip-book:$version from $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+echo "version=$version" >> "$GITHUB_OUTPUT"

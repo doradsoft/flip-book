@@ -4,6 +4,7 @@ plugins {
 }
 
 group = "io.github.doradsoft"
+val publishedVariant = "release"
 version = providers.gradleProperty("releaseVersion").getOrElse("0.1.0-SNAPSHOT")
 
 android {
@@ -16,7 +17,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     publishing {
-        singleVariant("release") {
+        singleVariant(publishedVariant) {
             withSourcesJar()
             withJavadocJar()
         }
@@ -29,8 +30,8 @@ dependencies {
 
 publishing {
     publications {
-        register<MavenPublication>("release") {
-            afterEvaluate { from(components["release"]) }
+        register<MavenPublication>(publishedVariant) {
+            afterEvaluate { from(components[publishedVariant]) }
             pom {
                 name.set("Flip Book for Android")
                 description.set("A Kotlin pager for Android Views with RTL and LTR navigation.")

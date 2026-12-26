@@ -51,6 +51,12 @@ The local repository is in `kotlin/build/repository`. The generated AAR, sources
 - Android releases publish `io.github.doradsoft:flip-book` to the public [Maven branch](https://github.com/doradsoft/flip-book/tree/maven). The release job pushes the updated Maven tree and the corresponding `kotlin-v0.1.N` source tag together. An existing version cannot be overwritten.
 - Each platform releases independently. Native test-only edits run their own checks and do not publish. Demo changes deploy Pages without a package release.
 
+### Publishing to Maven Central
+
+The master-only `maven-central` GitHub environment holds `MAVEN_SIGNING_KEY`, `MAVEN_SIGNING_PASSWORD` and `CENTRAL_CREDENTIALS`. The last secret contains the Central Portal token pair in `username:password` format. Renew it in [Sonatype](https://central.sonatype.com/usertoken) before expiry.
+
+The [Central workflow](https://github.com/doradsoft/flip-book/actions/workflows/kotlin-central.yml) checks the source tag, signs the archived Android files and submits the bundle for automatic publication. Verify signatures with [the public key](https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x57527E3F3147878F2E45803E53DDC53A45CFDF8C), fingerprint `57527E3F3147878F2E45803E53DDC53A45CFDF8C`. For a failed upload, check [deployment status](https://central.sonatype.com/publishing/deployments) before retrying. If the release is unpublished, run the workflow from master with the existing Android version.
+
 ## Web commands
 
 | Task | Command |

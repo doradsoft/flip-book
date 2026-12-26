@@ -4,7 +4,7 @@ runs:
   using: composite
   steps:
     - name: Validate the Gradle wrapper
-      uses: gradle/actions/wrapper-validation@v6
+      uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
 
     - name: Set up Java
       uses: actions/setup-java@v6

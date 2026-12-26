@@ -14,15 +14,15 @@ private const val FLING = 500f
 
 /** Page geometry, keyboard navigation and drag decisions without an emulator. */
 class PageTurnsTest {
-    private val rtl = PageTurns(3..5, ReadingDirection.RIGHT_TO_LEFT)
-    private val ltr = PageTurns(3..5, ReadingDirection.LEFT_TO_RIGHT)
+    private val rtl = PageTurns(3..5, ReadingDirection.RIGHT_TO_LEFT, MINIMUM_FLING)
+    private val ltr = PageTurns(3..5, ReadingDirection.LEFT_TO_RIGHT, MINIMUM_FLING)
 
     /** Lost capture always returns to the current page. */
     @Test
     fun `cancellation defeats distance and velocity in either direction`() {
         for (offset in listOf(-2 * DRAG, 0f, 2 * DRAG)) {
-            assertEquals(POSITION, rtl.releaseTarget(POSITION, offset, WIDTH, -offset, MINIMUM_FLING, true))
-            assertEquals(POSITION, ltr.releaseTarget(POSITION, offset, WIDTH, offset, MINIMUM_FLING, true))
+            assertEquals(POSITION, rtl.releaseTarget(POSITION, offset, WIDTH, -offset, true))
+            assertEquals(POSITION, ltr.releaseTarget(POSITION, offset, WIDTH, offset, true))
         }
     }
 
@@ -93,8 +93,10 @@ class PageTurnsTest {
     @Test
     fun `short flings require matching velocity and long drags need no fling`() {
         fun release(book: PageTurns, offset: Float, velocity: Float) =
-            book.releaseTarget(POSITION, offset, WIDTH, velocity, MINIMUM_FLING, cancelled = false)
+            book.releaseTarget(POSITION, offset, WIDTH, velocity, cancelled = false)
         assertEquals(POSITION, release(rtl, DRAG, 0f))
+        assertEquals(POSITION, release(rtl, DRAG, -MINIMUM_FLING.toFloat()))
+        assertEquals(POSITION + 1, release(rtl, DRAG, -MINIMUM_FLING - 1f))
         assertEquals(POSITION, release(rtl, DRAG, FLING))
         assertEquals(POSITION + 1, release(rtl, DRAG, -FLING))
         assertEquals(POSITION - 1, release(rtl, -DRAG, FLING))
@@ -110,18 +112,18 @@ class PageTurnsTest {
         assertEquals(DRAG / 3, rtl.drag(5, 0f, -DRAG, WIDTH), 0f)
         assertEquals(-DRAG / 3, rtl.drag(3, 0f, DRAG, WIDTH), 0f)
         assertEquals(WIDTH.toFloat(), rtl.drag(POSITION, DRAG, -WIDTH.toFloat(), WIDTH), 0f)
-        assertEquals(5, rtl.releaseTarget(5, DRAG, WIDTH, -FLING, MINIMUM_FLING, false))
-        assertEquals(3, rtl.releaseTarget(3, -DRAG, WIDTH, FLING, MINIMUM_FLING, false))
-        assertEquals(POSITION, rtl.releaseTarget(POSITION, DRAG, 0, -FLING, MINIMUM_FLING, false))
+        assertEquals(5, rtl.releaseTarget(5, DRAG, WIDTH, -FLING, false))
+        assertEquals(3, rtl.releaseTarget(3, -DRAG, WIDTH, FLING, false))
+        assertEquals(POSITION, rtl.releaseTarget(POSITION, DRAG, 0, -FLING, false))
     }
 
     /** Endpoints may include zero, negative numbers and the Int limits. */
     @Test
     fun `arbitrary page ranges reserve no sentinel value and never wrap`() {
-        val singleton = PageTurns(0..0, ReadingDirection.RIGHT_TO_LEFT)
+        val singleton = PageTurns(0..0, ReadingDirection.RIGHT_TO_LEFT, MINIMUM_FLING)
         assertEquals(0..0, singleton.window(0))
         assertEquals(0, singleton.turnTarget(0, 1))
-        val wide = PageTurns(Int.MIN_VALUE..Int.MAX_VALUE, ReadingDirection.LEFT_TO_RIGHT)
+        val wide = PageTurns(Int.MIN_VALUE..Int.MAX_VALUE, ReadingDirection.LEFT_TO_RIGHT, MINIMUM_FLING)
         assertEquals(-1..1, wide.window(0))
         assertEquals(Int.MIN_VALUE..Int.MIN_VALUE + 1, wide.window(Int.MIN_VALUE))
         assertEquals(Int.MAX_VALUE - 1..Int.MAX_VALUE, wide.window(Int.MAX_VALUE))
@@ -130,6 +132,6 @@ class PageTurnsTest {
     /** An empty range has no valid initial position. */
     @Test(expected = IllegalArgumentException::class)
     fun `empty page ranges are rejected`() {
-        PageTurns(IntRange.EMPTY, ReadingDirection.LEFT_TO_RIGHT)
+        PageTurns(IntRange.EMPTY, ReadingDirection.LEFT_TO_RIGHT, MINIMUM_FLING)
     }
 }

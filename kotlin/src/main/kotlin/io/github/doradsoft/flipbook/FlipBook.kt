@@ -10,18 +10,40 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.OverScroller
 
+private interface PageNavigation {
+    fun snapTo(position: Int)
+    fun pageAt(position: Int): View?
+    fun currentPage(): View?
+    fun forEachPage(action: (Int, View) -> Unit)
+    fun handlePageTurnKey(event: KeyEvent): Boolean
+}
+
 /**
- * A horizontally paged Android view. Assign [adapter] and call [snapTo] to display a page.
+ * A horizontally paged Android view. Assign [adapter] and call `snapTo(position)` to display a page.
  * Only the current page and its immediate neighbors are attached. An overlapping page retains
  * its view, including its scroll position, across interactive and keyboard turns.
  *
+ * - `snapTo(position)` cancels pending motion and displays a page without a navigation callback.
+ * - `currentPage()` returns the last committed view even while a turn is in progress.
+ * - `pageAt(position)` returns an attached view or null when that page is outside the window.
+ * - `forEachPage(action)` visits each attached view with its logical position.
+ * - `handlePageTurnKey(event)` accepts forwarded key events when the host owns focus dispatch.
+ *
  * Adapted from bible-on-site/bible-on-site at ab2aa79a2 under the MIT license.
  */
-class FlipBook(
+class FlipBook private constructor(
     context: Context,
     val pageRange: IntRange,
-    val direction: ReadingDirection = ReadingDirection.LEFT_TO_RIGHT,
-) : ViewGroup(context) {
+    val direction: ReadingDirection,
+    private val pages: AttachedPages,
+) : ViewGroup(context), PageNavigation by pages {
+
+    /** Create a book over the given inclusive logical range. */
+    constructor(
+        context: Context,
+        pageRange: IntRange,
+        direction: ReadingDirection = ReadingDirection.LEFT_TO_RIGHT,
+    ) : this(context, pageRange, direction, AttachedPages())
 
     /** A single-page book for layout previews. Supply a range or count for a multipage reader. */
     constructor(context: Context) : this(context, pageCount = 1)
@@ -42,16 +64,10 @@ class FlipBook(
         fun onPositionCommitted(position: Int)
     }
 
-    private class Page(val view: View, val importance: Int = view.importantForAccessibility)
-
-    private val turns = PageTurns(pageRange, direction)
-    private val pages = PageWindow<Page>()
-    private val gesture = PageGesture(ViewConfiguration.get(context).scaledTouchSlop)
-    private val minimumFling = ViewConfiguration.get(context).scaledMinimumFlingVelocity
-    private val scroller = OverScroller(context)
-    private var tracker: VelocityTracker? = null
-    private var offset = 0f
-    private var pending: Int? = null
+    private val configuration = ViewConfiguration.get(context)
+    private val turns = PageTurns(pageRange, direction, configuration.scaledMinimumFlingVelocity)
+    private val touch = TouchSession()
+    private val motion = PageMotion()
 
     /** The last committed page, or null until the first [snapTo]. */
     var position: Int? = null
@@ -61,10 +77,10 @@ class FlipBook(
     var adapter: PageAdapter? = null
         set(value) {
             if (field === value) return
-            resetMotion()
-            pages.clear(::detachPage)
+            motion.reset()
+            pages.clear()
             field = value
-            position?.let(::realizePages)
+            position?.let(pages::realize)
         }
 
     /** Hosts may reserve keyboard input for their own overlays or editing modes. */
@@ -76,44 +92,11 @@ class FlipBook(
     }
 
     init {
-        layoutDirection = if (direction == ReadingDirection.RIGHT_TO_LEFT) LAYOUT_DIRECTION_RTL else LAYOUT_DIRECTION_LTR
+        pages.book = this
+        layoutDirection =
+            if (direction == ReadingDirection.RIGHT_TO_LEFT) LAYOUT_DIRECTION_RTL else LAYOUT_DIRECTION_LTR
         isFocusable = true
         isFocusableInTouchMode = true
-    }
-
-    /** Immediately display [position], cancelling pending motion without a user navigation callback. */
-    fun snapTo(position: Int) {
-        require(position in pageRange) { "Position is outside the book" }
-        resetMotion()
-        pages.clear(::detachPage)
-        this.position = position
-        realizePages(position)
-    }
-
-    /** Return an attached page by logical position, or null when it is not realized. */
-    fun pageAt(position: Int): View? = pages[position]?.view
-
-    /** Return the committed page, including while a gesture is in progress. */
-    fun currentPage(): View? = position?.let(::pageAt)
-
-    /** Visit each attached page without depending on the number or ordering of child views. */
-    fun forEachPage(action: (Int, View) -> Unit) {
-        pages.forEach { index, page -> action(index, page.view) }
-    }
-
-    private fun realizePages(center: Int) {
-        val content = adapter ?: return
-        pages.update(turns.window(center), ::detachPage) { index, recycled ->
-            val page = Page(content.bindPage(index, recycled?.view))
-            addView(page.view)
-            page
-        }
-        requestLayout()
-    }
-
-    private fun detachPage(page: Page) {
-        page.view.importantForAccessibility = page.importance
-        removeView(page.view)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -129,97 +112,43 @@ class FlipBook(
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        layoutPages()
-    }
-
-    private fun layoutPages() {
-        val center = position ?: return
-        pages.forEach { index, page ->
-            val left = turns.pageLeft(center, index, width, offset)
-            page.view.layout(left, 0, left + width, height)
-            page.view.importantForAccessibility = if (index == center && offset == 0f) {
-                page.importance
-            } else {
-                IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            }
-        }
+        pages.layout()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if (w != oldw) resetMotion()
+        if (w != oldw) motion.reset()
     }
 
     override fun onDetachedFromWindow() {
-        resetMotion()
+        motion.reset()
         super.onDetachedFromWindow()
-    }
-
-    /** Forward keys here when the host owns focus dispatch. A held key turns only once. */
-    fun handlePageTurnKey(event: KeyEvent): Boolean {
-        val center = position ?: return false
-        val delta = turns.keyboardDelta(event.keyCode)
-        if (delta == 0 || adapter == null || !isEnabled || !isShown || !keyboardTurnsAllowed()) return false
-        if (turns.startsKeyboardTurn(event.action, event.repeatCount, gesture.dragging || pending != null)) {
-            val target = turns.turnTarget(center, delta)
-            if (target != center) animateTo(center, target)
-        }
-        return true
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
         (isFocused && handlePageTurnKey(event)) || super.dispatchKeyEvent(event)
 
-    // Observe the whole stream, including DOWN when a child initially consumes it.
-    // Android sends that child CANCEL when we first intercept a horizontal move.
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         val action = event.actionMasked
-        if (action == MotionEvent.ACTION_DOWN && isEnabled && currentPage() != null) {
-            beginTouch(event)
-        }
-        tracker?.addMovement(event)
-        if (action == MotionEvent.ACTION_POINTER_DOWN) endTouch(cancelled = true)
+        touch.observe(event)
         val handled = super.dispatchTouchEvent(event)
-        if (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP ||
-            (action == MotionEvent.ACTION_DOWN && !handled)
-        ) {
-            releaseTracker()
-        }
+        touch.afterDispatch(action, handled)
         return handled
     }
 
-    private fun beginTouch(event: MotionEvent) {
-        releaseTracker()
-        tracker = VelocityTracker.obtain()
-        gesture.begin(event.x, event.y, interrupting = pending != null)
-        scroller.forceFinished(true)
-        pending = null
-    }
-
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_MOVE) move(event)
-        return gesture.dragging
-    }
-
-    private fun move(event: MotionEvent) {
-        val center = position ?: return
-        val movement = gesture.move(event.x, event.y) { x, y ->
-            currentPage()?.ownsHorizontalDrag(x, y) == true
-        }
-        if (movement == 0f) return
-        parent?.requestDisallowInterceptTouchEvent(true)
-        offset = turns.drag(center, offset, movement, width)
-        layoutPages()
+        if (event.actionMasked == MotionEvent.ACTION_MOVE) touch.move(event)
+        return touch.dragging
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (tracker == null) return super.onTouchEvent(event)
+        if (!touch.active) return super.onTouchEvent(event)
         when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE -> move(event)
-            MotionEvent.ACTION_CANCEL -> endTouch(cancelled = true)
+            MotionEvent.ACTION_MOVE -> touch.move(event)
+            MotionEvent.ACTION_CANCEL -> touch.end(cancelled = true)
             MotionEvent.ACTION_UP -> {
-                if (gesture.stationary && isClickable) performClick()
-                endTouch(cancelled = false)
+                if (touch.stationary && isClickable) performClick()
+                touch.end(cancelled = false)
             }
         }
         return true
@@ -227,62 +156,188 @@ class FlipBook(
 
     override fun performClick(): Boolean = super.performClick()
 
-    private fun endTouch(cancelled: Boolean) {
-        val center = position ?: return
-        val wasDragging = gesture.dragging
-        gesture.end()
-        if (!wasDragging) return
-        tracker?.computeCurrentVelocity(VELOCITY_UNITS_PER_SECOND)
-        val target = turns.releaseTarget(center, offset, width, tracker?.xVelocity ?: 0f, minimumFling, cancelled)
-        animateTo(center, target)
-    }
+    override fun computeScroll() = motion.advance()
 
-    private fun releaseTracker() {
-        tracker?.recycle()
-        tracker = null
-        gesture.end()
-    }
+    private class AttachedPages : PageNavigation {
+        private class Page(val view: View, val importance: Int = view.importantForAccessibility)
 
-    private fun resetMotion() {
-        releaseTracker()
-        scroller.forceFinished(true)
-        pending = null
-        offset = 0f
-    }
+        lateinit var book: FlipBook
+        private val window = PageWindow<Page>()
+        private val acceptsPageKeys: Boolean
+            get() = book.isEnabled && book.isShown && book.keyboardTurnsAllowed()
 
-    private fun animateTo(center: Int, target: Int) {
-        pending = target
-        val duration = turns.settleDurationMillis(reducedMotionProvider())
-        val start = offset.toInt()
-        val end = (target - center) * width
-        if (duration == 0 || start == end) {
-            finishSettle()
-        } else {
-            scroller.startScroll(start, 0, end - start, 0, duration)
-            postInvalidateOnAnimation()
+        override fun snapTo(position: Int) {
+            require(position in book.pageRange) { "Position is outside the book" }
+            book.motion.reset()
+            clear()
+            book.position = position
+            realize(position)
+        }
+
+        override fun pageAt(position: Int): View? = window[position]?.view
+
+        override fun currentPage(): View? = book.position?.let(::pageAt)
+
+        override fun forEachPage(action: (Int, View) -> Unit) {
+            window.forEach { index, page -> action(index, page.view) }
+        }
+
+        override fun handlePageTurnKey(event: KeyEvent): Boolean {
+            val center = book.position ?: return false
+            val delta = book.turns.keyboardDelta(event.keyCode)
+            val accepted = delta != 0 && book.adapter != null && acceptsPageKeys
+            if (accepted) book.motion.turnFromKey(center, delta, event)
+            return accepted
+        }
+
+        fun realize(center: Int) {
+            val content = book.adapter ?: return
+            window.update(book.turns.window(center), ::detach) { index, recycled ->
+                val page = Page(content.bindPage(index, recycled?.view))
+                book.addView(page.view)
+                page
+            }
+            book.requestLayout()
+        }
+
+        fun clear() = window.clear(::detach)
+
+        private fun detach(page: Page) {
+            page.view.importantForAccessibility = page.importance
+            book.removeView(page.view)
+        }
+
+        fun layout() {
+            val center = book.position ?: return
+            val offset = book.motion.offset
+            window.forEach { index, page ->
+                val left = book.turns.pageLeft(center, index, book.width, offset)
+                page.view.layout(left, 0, left + book.width, book.height)
+                page.view.importantForAccessibility = if (index == center && offset == 0f) {
+                    page.importance
+                } else {
+                    IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                }
+            }
         }
     }
 
-    override fun computeScroll() {
-        if (scroller.computeScrollOffset()) {
-            offset = scroller.currX.toFloat()
-            layoutPages()
-            postInvalidateOnAnimation()
-        } else {
-            finishSettle()
+    private inner class TouchSession {
+        private val gesture = PageGesture(configuration.scaledTouchSlop)
+        private var tracker: VelocityTracker? = null
+        val active: Boolean get() = tracker != null
+        val dragging: Boolean get() = gesture.dragging
+        val stationary: Boolean get() = gesture.stationary
+
+        fun observe(event: MotionEvent) {
+            val action = event.actionMasked
+            if (action == MotionEvent.ACTION_DOWN && isEnabled && currentPage() != null) {
+                reset()
+                tracker = VelocityTracker.obtain()
+                gesture.begin(event.x, event.y, interrupting = motion.settling)
+                motion.interrupt()
+            }
+            tracker?.addMovement(event)
+            if (action == MotionEvent.ACTION_POINTER_DOWN) end(cancelled = true)
+        }
+
+        fun afterDispatch(action: Int, handled: Boolean) {
+            when (action) {
+                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_UP -> reset()
+                MotionEvent.ACTION_DOWN -> if (!handled) reset()
+            }
+        }
+
+        fun move(event: MotionEvent) {
+            val center = position ?: return
+            val movement = gesture.move(event.x, event.y) { x, y ->
+                currentPage()?.canScrollHorizontallyAt(x, y) == true
+            }
+            if (movement == 0f) return
+            parent?.requestDisallowInterceptTouchEvent(true)
+            motion.drag(center, movement)
+        }
+
+        fun end(cancelled: Boolean) {
+            val center = position ?: return
+            val wasDragging = gesture.dragging
+            gesture.end()
+            if (!wasDragging) return
+            tracker?.computeCurrentVelocity(VELOCITY_UNITS_PER_SECOND)
+            val target = turns.releaseTarget(center, motion.offset, width, tracker?.xVelocity ?: 0f, cancelled)
+            motion.animateTo(center, target)
+        }
+
+        fun reset() {
+            tracker?.recycle()
+            tracker = null
+            gesture.end()
         }
     }
 
-    private fun finishSettle() {
-        val target = pending ?: return
-        pending = null
-        offset = 0f
-        if (target == position) {
-            layoutPages()
-        } else {
-            position = target
-            realizePages(target)
-            adapter?.onPositionCommitted(target)
+    private inner class PageMotion {
+        private val scroller = OverScroller(context)
+        private var pending: Int? = null
+        val settling: Boolean get() = pending != null
+        var offset = 0f
+            private set
+
+        fun interrupt() {
+            scroller.forceFinished(true)
+            pending = null
+        }
+
+        fun reset() {
+            touch.reset()
+            interrupt()
+            offset = 0f
+        }
+
+        fun turnFromKey(center: Int, delta: Int, event: KeyEvent) {
+            if (!turns.startsKeyboardTurn(event.action, event.repeatCount, touch.dragging || settling)) return
+            val target = turns.turnTarget(center, delta)
+            if (target != center) animateTo(center, target)
+        }
+
+        fun drag(center: Int, movement: Float) {
+            offset = turns.drag(center, offset, movement, width)
+            pages.layout()
+        }
+
+        fun animateTo(center: Int, target: Int) {
+            pending = target
+            val duration = turns.settleDurationMillis(reducedMotionProvider())
+            val start = offset.toInt()
+            val end = (target - center) * width
+            if (duration == 0 || start == end) {
+                finishSettle()
+            } else {
+                scroller.startScroll(start, 0, end - start, 0, duration)
+                postInvalidateOnAnimation()
+            }
+        }
+
+        fun advance() {
+            if (scroller.computeScrollOffset()) {
+                offset = scroller.currX.toFloat()
+                pages.layout()
+                postInvalidateOnAnimation()
+            } else {
+                finishSettle()
+            }
+        }
+
+        private fun finishSettle() {
+            val target = pending ?: return
+            pending = null
+            offset = 0f
+            if (target == position) {
+                pages.layout()
+            } else {
+                position = target
+                pages.realize(target)
+                adapter?.onPositionCommitted(target)
+            }
         }
     }
 
@@ -291,18 +346,20 @@ class FlipBook(
     }
 }
 
-/** A nested horizontal scroller keeps its gesture even when it starts at one of its edges. */
-private fun View.ownsHorizontalDrag(x: Float, y: Float): Boolean {
+private fun View.containsLocalPoint(x: Float, y: Float): Boolean {
+    val insideWidth = x >= 0 && x < width
+    val insideHeight = y >= 0 && y < height
+    return insideWidth && insideHeight
+}
+
+private fun View.canScrollHorizontallyAt(x: Float, y: Float): Boolean {
     if (canScrollHorizontally(1) || canScrollHorizontally(-1)) return true
-    if (this is ViewGroup) {
-        for (index in childCount - 1 downTo 0) {
-            val child = getChildAt(index)
-            val localX = x + scrollX - child.left
-            val localY = y + scrollY - child.top
-            if (child.visibility == View.VISIBLE && localX >= 0 && localY >= 0 &&
-                localX < child.width && localY < child.height && child.ownsHorizontalDrag(localX, localY)
-            ) return true
-        }
+    return this is ViewGroup && (childCount - 1 downTo 0).any { index ->
+        val child = getChildAt(index)
+        val localX = x + scrollX - child.left
+        val localY = y + scrollY - child.top
+        child.visibility == View.VISIBLE &&
+            child.containsLocalPoint(localX, localY) &&
+            child.canScrollHorizontallyAt(localX, localY)
     }
-    return false
 }
