@@ -232,6 +232,10 @@ class FlipBook private constructor(
         fun observe(event: MotionEvent) {
             val action = event.actionMasked
             if (action == MotionEvent.ACTION_DOWN && isEnabled && currentPage() != null) {
+                // Android may otherwise consume the first navigation key to leave touch mode.
+                // Do this before dispatch so a tapped child can still claim focus for itself.
+                val editing = rootView.findFocus()?.onCheckIsTextEditor() == true
+                if (turns.shouldFocusOnTouch(keyboardTurnsAllowed(), hasFocus(), editing)) requestFocus()
                 reset()
                 tracker = VelocityTracker.obtain()
                 gesture.begin(event.x, event.y, interrupting = motion.settling)

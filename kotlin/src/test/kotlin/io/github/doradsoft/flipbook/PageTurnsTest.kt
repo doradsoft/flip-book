@@ -52,6 +52,15 @@ class PageTurnsTest {
         }
     }
 
+    /** A touch prepares the first hardware key without taking focus from controls or editors. */
+    @Test
+    fun `reading taps prepare keyboard navigation only when the pager may own focus`() {
+        assertTrue(rtl.shouldFocusOnTouch(keysAllowed = true, hasFocusWithin = false, editing = false))
+        assertFalse(rtl.shouldFocusOnTouch(keysAllowed = false, hasFocusWithin = false, editing = false))
+        assertFalse(rtl.shouldFocusOnTouch(keysAllowed = true, hasFocusWithin = true, editing = false))
+        assertFalse(rtl.shouldFocusOnTouch(keysAllowed = true, hasFocusWithin = false, editing = true))
+    }
+
     /** Held or overlapping keypresses must not double-commit. */
     @Test
     fun `one key press can start only one page turn`() {
