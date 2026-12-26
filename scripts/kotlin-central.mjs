@@ -25,7 +25,8 @@ const response = await fetch(
 );
 checkResponse(response);
 const id = (await response.text()).trim();
-if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
+const deploymentId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+if (!deploymentId.test(id)) {
 	throw new Error("Invalid Central Portal deployment ID");
 }
 console.log(`Central Portal deployment ${id}`);
