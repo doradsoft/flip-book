@@ -23,9 +23,11 @@ jobs:
     outputs:
       web: ${{ steps.plan.outputs.web }}
       swift: ${{ steps.plan.outputs.swift }}
+      kotlin: ${{ steps.plan.outputs.kotlin }}
       npm: ${{ steps.plan.outputs.npm }}
       pages: ${{ steps.plan.outputs.pages }}
       swift_tag: ${{ steps.plan.outputs.swift_tag }}
+      kotlin_release: ${{ steps.plan.outputs.kotlin_release }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,6 +50,13 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/perf.yml
+
+  kotlin-tests:
+    needs: changes
+    if: needs.changes.outputs.kotlin == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/kotlin.yml
 
   swift-tests:
     name: Swift tests (${{ matrix.family }})
@@ -431,7 +440,7 @@ jobs:
     name: Build
     if: always()
     runs-on: ubuntu-latest
-    needs: [changes, verify-version, web-build, unit-tests, e2e-tests, swift-tests]
+    needs: [changes, verify-version, web-build, unit-tests, e2e-tests, swift-tests, kotlin-tests]
     permissions: {}
     steps:
       - name: Verify every selected platform
@@ -439,17 +448,20 @@ jobs:
           ROUTING: ${{ needs.changes.result }}
           WEB: ${{ needs.changes.outputs.web }}
           SWIFT: ${{ needs.changes.outputs.swift }}
+          KOTLIN: ${{ needs.changes.outputs.kotlin }}
           VERSION: ${{ needs.verify-version.result }}
           WEB_BUILD: ${{ needs.web-build.result }}
           UNIT: ${{ needs.unit-tests.result }}
           E2E: ${{ needs.e2e-tests.result }}
           SIMULATORS: ${{ needs.swift-tests.result }}
+          KOTLIN_TESTS: ${{ needs.kotlin-tests.result }}
         run: |
-          echo "Routing=$ROUTING Web=$WEB Swift=$SWIFT"
-          echo "Version=$VERSION Build=$WEB_BUILD Unit=$UNIT E2E=$E2E Swift tests=$SIMULATORS"
+          echo "Routing=$ROUTING Web=$WEB Swift=$SWIFT Kotlin=$KOTLIN"
+          echo "Version=$VERSION Build=$WEB_BUILD Unit=$UNIT E2E=$E2E Swift tests=$SIMULATORS Kotlin tests=$KOTLIN_TESTS"
           [[ "$ROUTING" == success ]]
           [[ "$WEB" == false || "$WEB" == true ]]
           [[ "$SWIFT" == false || "$SWIFT" == true ]]
+          [[ "$KOTLIN" == false || "$KOTLIN" == true ]]
           if [[ "$WEB" == true ]]; then
             [[ "$GITHUB_EVENT_NAME" != pull_request || "$VERSION" == success ]]
             [[ "$WEB_BUILD" == success && "$UNIT" == success && "$E2E" == success ]]
@@ -457,6 +469,32 @@ jobs:
           if [[ "$SWIFT" == true ]]; then
             [[ "$SIMULATORS" == success ]]
           fi
+          if [[ "$KOTLIN" == true ]]; then
+            [[ "$KOTLIN_TESTS" == success ]]
+          fi
+
+  kotlin-release:
+    name: Publish Android Maven package
+    needs: [changes, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/master' &&
+      github.event_name == 'push' && needs.changes.outputs.kotlin_release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency: kotlin-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+      - uses: ./.github/actions/setup-kotlin
+      - name: Publish the Android library and tag its source together
+        run: bash scripts/kotlin-publish.sh
 
   swift-release:
     name: Tag Swift package
@@ -478,7 +516,7 @@ jobs:
           node-version-file: package.json
       - name: Publish the validated revision as a Swift-only tag
         run: |
-          tag=$(node scripts/swift-tag.mts)
+          tag=$(node scripts/platform-tag.mts swift)
           if [[ -z "$tag" ]]; then
             echo "Swift package already tagged at $GITHUB_SHA"
             exit 0

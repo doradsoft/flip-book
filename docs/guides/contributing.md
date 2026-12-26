@@ -37,10 +37,19 @@ xcodebuild test -scheme FlipBook -destination 'platform=iOS Simulator,name=iPhon
 
 Use an installed simulator for the second command. The portable suite covers navigation and turn state. The simulator suite also exercises UIKit and SwiftUI.
 
-- Pull requests and merge groups validate the affected platforms. Shared CI changes validate both. The required Build check collects the selected results.
+The Android library in `kotlin/` uses the Gradle wrapper, JDK 25 and Android SDK 37.1. To run the checks and inspect a local Maven publication, run the following in that directory.
+
+```shell
+./gradlew testDebugUnitTest lintDebug assembleRelease publishReleasePublicationToStagingRepository
+```
+
+The local repository is in `kotlin/build/repository`. The generated AAR, sources and API documentation are verified in CI.
+
+- Pull requests and merge groups validate the affected platforms. Shared CI changes validate all three. The required Build check collects the selected results.
 - On master, web package changes create a `v*` release. The `cd.yml` workflow uses npm trusted publishing for `html-flip-book-vanilla` and `html-flip-book-react`. Both publishers point to `doradsoft/flip-book` and use the `npm` environment.
 - Swift releases use annotated `swift-v0.1.N` tags on tested commits. Pin the commit in Xcode. The unprefixed semantic version series belongs to the web packages.
-- A Swift-only change leaves npm and the web demo untouched. A web-only change leaves the Swift release unchanged.
+- Android releases publish `io.github.doradsoft:flip-book` to the public [Maven branch](https://github.com/doradsoft/flip-book/tree/maven). The release job pushes the updated Maven tree and the corresponding `kotlin-v0.1.N` source tag together. An existing version cannot be overwritten.
+- Each platform releases independently. Native test-only edits run their own checks and do not publish. Demo changes deploy Pages without a package release.
 
 ## Web commands
 

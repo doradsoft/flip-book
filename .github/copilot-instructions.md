@@ -7,6 +7,7 @@ This file provides guidance for GitHub Copilot and other AI assistants working i
 **flip-book** provides web and native page turns. Modules release independently through [CI](../docs/guides/contributing.md).
 
 - **swift/** and **Package.swift** provide the SwiftUI wrapper around UIPageViewController and its portable and simulator tests
+- **kotlin/** provides the Android ViewGroup, Gradle build, and pager tests
 
 - **base/**: Core flipbook library (pure TypeScript, no framework dependencies)
 - **react/**: React component wrapper

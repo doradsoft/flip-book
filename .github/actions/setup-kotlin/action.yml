@@ -1,0 +1,39 @@
+name: Set up Kotlin for Android
+description: Validate the wrapper and install the JDK and Android SDK used by the library.
+runs:
+  using: composite
+  steps:
+    - name: Validate the Gradle wrapper
+      uses: gradle/actions/wrapper-validation@v6
+
+    - name: Set up Java
+      uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: "25"
+        verify-signature: true
+        cache: gradle
+        cache-dependency-path: |
+          kotlin/*.gradle.kts
+          kotlin/gradle.properties
+          kotlin/gradle/wrapper/gradle-wrapper.properties
+
+    - name: Install Android SDK compile inputs
+      shell: bash
+      run: |
+        if [[ -f "$ANDROID_HOME/platforms/android-37.1/android.jar" &&
+              -x "$ANDROID_HOME/build-tools/36.0.0/aapt2" ]]; then
+          exit 0
+        fi
+        # Hosted images can have root-owned SDK packages. Run sdkmanager as the runner.
+        owner="$(id -u):$(id -g)"
+        sudo chown "$owner" "$ANDROID_HOME"
+        for component in platforms build-tools licenses; do
+          if [[ -e "$ANDROID_HOME/$component" ]]; then
+            sudo chown -R "$owner" "$ANDROID_HOME/$component"
+          fi
+        done
+        sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+        # A bounded input avoids the broken pipe from yes under pipefail.
+        "$sdkmanager" --licenses >/dev/null < <(printf 'y\n%.0s' {1..100})
+        "$sdkmanager" --install --channel=0 "platforms;android-37.1" "build-tools;36.0.0"

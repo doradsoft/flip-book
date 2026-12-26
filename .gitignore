@@ -132,3 +132,9 @@ perf-results
 .swiftpm/
 DerivedData/
 xcuserdata/
+
+# Android library
+kotlin/.gradle/
+kotlin/.kotlin/
+kotlin/build/
+kotlin/local.properties

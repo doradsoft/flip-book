@@ -1,4 +1,6 @@
 * text=auto eol=lf
+kotlin/gradle/wrapper/gradle-wrapper.jar binary
+kotlin/gradlew.bat text eol=crlf
 
 dist/** -diff linguist-generated=true
 

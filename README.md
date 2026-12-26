@@ -9,7 +9,7 @@
 [![npm vanilla](https://img.shields.io/npm/v/html-flip-book-vanilla?label=vanilla)](https://www.npmjs.com/package/html-flip-book-vanilla)
 [![npm react](https://img.shields.io/npm/v/html-flip-book-react?label=react)](https://www.npmjs.com/package/html-flip-book-react)
 
-Page turns for the web, iPhone and iPad. Use TypeScript or React in the browser and SwiftUI on iOS. Each implementation handles RTL and LTR reading, turns and cancellations natively.
+Page turns for the web, iPhone, iPad and Android. Use TypeScript or React in the browser, SwiftUI on iOS, and Kotlin with Android Views. Each implementation supports RTL and LTR reading.
 
 **[📖 Live Demo](https://doradsoft.github.io/flip-book/)** · **[📚 API Docs](https://html-flip-book.readthedocs.io/)**
 
@@ -49,6 +49,41 @@ struct Book: View {
 ```
 
 Supply a stable, unique ID for each logical page. The wrapper keeps both panes paired, handles the UIKit data source and delegate, and reports completed or cancelled turns. Bind a `FlipBookTurnController` for programmatic navigation. Keep routes, saved reading positions and content in your app.
+
+## Android installation
+
+Add this repository inside `dependencyResolutionManagement.repositories` in `settings.gradle.kts`. Limit it to Flip Book so Gradle continues to resolve other dependencies from your existing repositories.
+
+```kotlin
+exclusiveContent {
+    forRepository {
+        maven { url = uri("https://raw.githubusercontent.com/doradsoft/flip-book/maven/") }
+    }
+    filter { includeModule("io.github.doradsoft", "flip-book") }
+}
+```
+
+Add `implementation("io.github.doradsoft:flip-book:0.1.0")` to the app dependencies. Requires Android API 24 or later.
+
+```kotlin
+import android.view.View
+import android.widget.TextView
+import io.github.doradsoft.flipbook.FlipBook
+import io.github.doradsoft.flipbook.ReadingDirection
+
+val book = FlipBook(context, pageRange = 1..20, direction = ReadingDirection.RIGHT_TO_LEFT)
+book.adapter = object : FlipBook.PageAdapter {
+    override fun bindPage(position: Int, recycled: View?): View =
+        (recycled as? TextView ?: TextView(context)).apply { text = "Page $position" }
+
+    override fun onPositionCommitted(position: Int) {
+        // Save the new reading position here.
+    }
+}
+book.snapTo(1)
+```
+
+The pager keeps the current page and up to two neighbors. A cancelled swipe leaves the current position unchanged. Use `snapTo` for restoration or buttons. Only completed user turns notify the adapter.
 
 See [contributing](docs/guides/contributing.md) for platform tests and release conventions.
 
