@@ -52,7 +52,14 @@ Supply a stable, unique ID for each logical page. The wrapper keeps both panes p
 
 ## Android installation
 
-Add this repository inside `dependencyResolutionManagement.repositories` in `settings.gradle.kts`. Limit it to Flip Book so Gradle continues to resolve other dependencies from your existing repositories.
+Use `mavenCentral()` in `dependencyResolutionManagement.repositories` and add `implementation("io.github.doradsoft:flip-book:0.1.0")` to the app dependencies. Requires Android API 24 or later.
+
+Maven Central releases are signed with the [DoradSoft Flip Book key](https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x57527E3F3147878F2E45803E53DDC53A45CFDF8C). The fingerprint is `57527E3F3147878F2E45803E53DDC53A45CFDF8C`.
+
+<details>
+<summary>Optional direct Maven repository</summary>
+
+To use the unsigned build from the matching Kotlin release tag, add this block inside `dependencyResolutionManagement.repositories` in `settings.gradle.kts`. It limits the repository to Flip Book.
 
 ```kotlin
 exclusiveContent {
@@ -63,7 +70,9 @@ exclusiveContent {
 }
 ```
 
-Add `implementation("io.github.doradsoft:flip-book:0.1.0")` to the app dependencies. Requires Android API 24 or later.
+</details>
+
+Create a reader and bind the content for each page.
 
 ```kotlin
 import android.view.View

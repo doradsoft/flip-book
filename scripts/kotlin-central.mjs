@@ -9,27 +9,32 @@ if (!credentials || !/^[^:\s]+:[^\s]+$/.test(credentials)) {
 }
 const headers = { Authorization: `Bearer ${Buffer.from(credentials).toString("base64")}` };
 
-async function portal(path, body) {
-	const response = await fetch(`https://central.sonatype.com/api/v1/publisher/${path}`, {
-		method: "POST",
-		headers,
-		body,
-		redirect: "error",
-		signal: AbortSignal.timeout(90000),
-	});
+function requestOptions() {
+	return { method: "POST", headers, redirect: "error", signal: AbortSignal.timeout(90000) };
+}
+
+function checkResponse(response) {
 	if (!response.ok) throw new Error(`Central Portal returned HTTP ${response.status}`);
-	return response;
 }
 
 const upload = new FormData();
 upload.append("bundle", new Blob([await readFile("central.zip")]), "central.zip");
-const response = await portal("upload?publishingType=AUTOMATIC", upload);
+const response = await fetch(
+	"https://central.sonatype.com/api/v1/publisher/upload?publishingType=AUTOMATIC",
+	{ ...requestOptions(), body: upload },
+);
+checkResponse(response);
 const id = (await response.text()).trim();
-if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Invalid Central Portal deployment ID");
+if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
+	throw new Error("Invalid Central Portal deployment ID");
+}
 console.log(`Central Portal deployment ${id}`);
 
+const statusUrl = new URL("https://central.sonatype.com/api/v1/publisher/status");
+statusUrl.searchParams.set("id", id);
 for (let attempt = 0; attempt < 90; attempt++) {
-	const result = await portal(`status?id=${id}`);
+	const result = await fetch(statusUrl, requestOptions());
+	checkResponse(result);
 	const { deploymentState, errors } = await result.json();
 	console.log(`Deployment status: ${deploymentState}`);
 	if (deploymentState === "PUBLISHED") break;
