@@ -36,6 +36,9 @@ internal class PageTurns(
     fun startsKeyboardTurn(action: Int, repeatCount: Int, busy: Boolean): Boolean =
         action == KeyEvent.ACTION_DOWN && repeatCount == 0 && !busy
 
+    fun shouldFocusOnTouch(keysAllowed: Boolean, hasFocusWithin: Boolean, editing: Boolean): Boolean =
+        keysAllowed && !hasFocusWithin && !editing
+
     fun turnTarget(position: Int, delta: Int): Int = when {
         position !in pages -> position
         delta > 0 && position < pages.last -> position + 1

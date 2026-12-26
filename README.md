@@ -52,7 +52,7 @@ Supply a stable, unique ID for each logical page. The wrapper keeps both panes p
 
 ## Android installation
 
-Use `mavenCentral()` in `dependencyResolutionManagement.repositories` and add `implementation("io.github.doradsoft:flip-book:0.1.0")` to the app dependencies. Requires Android API 24 or later.
+Use `mavenCentral()` in `dependencyResolutionManagement.repositories` and add `implementation("io.github.doradsoft:flip-book:0.1.1")` to the app dependencies. Requires Android API 24 or later.
 
 Maven Central releases are signed with the [DoradSoft Flip Book key](https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x57527E3F3147878F2E45803E53DDC53A45CFDF8C). The fingerprint is `57527E3F3147878F2E45803E53DDC53A45CFDF8C`.
 
@@ -93,6 +93,8 @@ book.snapTo(1)
 ```
 
 The pager keeps the current page and up to two neighbors. A cancelled swipe leaves the current position unchanged. Use `snapTo` for restoration or buttons. Only completed user turns notify the adapter.
+
+Touching a page prepares the pager for the first arrow or Page Up/Down key. A focused child or active text editor keeps its focus. Set `keyboardTurnsAllowed` to a callback that returns `false` while your app handles keys in a menu or overlay.
 
 See [contributing](docs/guides/contributing.md) for platform tests and release conventions.
 
