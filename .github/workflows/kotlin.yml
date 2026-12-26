@@ -1,0 +1,70 @@
+name: Kotlin for Android
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Test, lint and verify the Android library
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: kotlin
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-kotlin
+
+      - name: Run unit tests, lint, and stage the release locally
+        run: |
+          ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease \
+            publishReleasePublicationToStagingRepository -PreleaseVersion=0.1.0
+
+      - name: Require executed unit tests
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          executed = 0
+          for report in Path("build/test-results/testDebugUnitTest").glob("TEST-*.xml"):
+              for case in ET.parse(report).iter("testcase"):
+                  if case.find("failure") is not None or case.find("error") is not None:
+                      raise SystemExit(f"Failed unit test in {report}")
+                  if case.find("skipped") is None:
+                      executed += 1
+          if not executed:
+              raise SystemExit("testDebugUnitTest ran no tests")
+          print(f"Passed {executed} Android unit tests")
+          PY
+
+      - name: Verify the staged Maven artifacts
+        run: |
+          python3 - <<'PY'
+          from io import BytesIO
+          from pathlib import Path
+          from zipfile import ZipFile
+          import xml.etree.ElementTree as ET
+
+          repo = Path("build/repository/io/github/doradsoft/flip-book/0.1.0")
+          package = "io/github/doradsoft/flipbook/FlipBook"
+          with ZipFile(repo / "flip-book-0.1.0.aar") as aar:
+              with ZipFile(BytesIO(aar.read("classes.jar"))) as classes:
+                  if not classes.read(f"{package}.class"):
+                      raise SystemExit("Empty FlipBook.class")
+          for kind, suffix in (("sources", "kt"), ("javadoc", "html")):
+              with ZipFile(repo / f"flip-book-0.1.0-{kind}.jar") as jar:
+                  if not jar.read(f"{package}.{suffix}"):
+                      raise SystemExit(f"Empty FlipBook entry in the {kind} jar")
+          pom = ET.parse(repo / "flip-book-0.1.0.pom")
+          expected = {"groupId": "io.github.doradsoft", "artifactId": "flip-book",
+                      "version": "0.1.0", "packaging": "aar"}
+          for field, value in expected.items():
+              if pom.findtext(f"{{*}}{field}") != value:
+                  raise SystemExit(f"Expected {field}={value} in the staged POM")
+          PY

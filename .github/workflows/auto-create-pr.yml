@@ -4,6 +4,7 @@ on:
   push:
     branches-ignore:
       - master
+      - maven
       # The release workflow opens and tracks its own version PR.
       - codex/bump-version-*
       - gh-readonly-queue/**

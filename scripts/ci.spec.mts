@@ -4,15 +4,70 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { determineChanges, planChanges } from "./determine-changes.mts";
 import { swiftLcov } from "./swift-coverage.mts";
-import { nextSwiftTag } from "./swift-tag.mts";
+import { nextPlatformTag } from "./platform-tag.mts";
 
-const none = { web: false, swift: false, npm: false, pages: false, swift_tag: false };
+const none = {
+	web: false,
+	swift: false,
+	kotlin: false,
+	npm: false,
+	pages: false,
+	swift_tag: false,
+	kotlin_release: false,
+};
 const webChecks = { ...none, web: true };
 const swiftChecks = { ...none, swift: true };
-const bothChecks = { ...webChecks, swift: true };
+const kotlinChecks = { ...none, kotlin: true };
+const allChecks = { ...webChecks, swift: true, kotlin: true };
 const webRelease = { ...webChecks, npm: true, pages: true };
 const swiftRelease = { ...swiftChecks, swift_tag: true };
-const bothReleases = { ...webRelease, swift: true, swift_tag: true };
+const kotlinRelease = { ...kotlinChecks, kotlin_release: true };
+
+test("Kotlin production sources and Gradle build inputs select only the Android library release", () => {
+	for (const file of [
+		"kotlin/src/main/kotlin/dev/FlipBook.kt",
+		"kotlin/src/main/AndroidManifest.xml",
+		"kotlin/src/main/res/values/strings.xml",
+		"kotlin/build.gradle.kts",
+		"kotlin/settings.gradle.kts",
+		"kotlin/gradle.properties",
+		"kotlin/gradle/libs.versions.toml",
+		"kotlin/gradle/wrapper/gradle-wrapper.properties",
+		"kotlin/gradlew",
+		"kotlin/gradlew.bat",
+		"kotlin/consumer-rules.pro",
+	]) {
+		assert.deepEqual(planChanges([file, "CHANGELOG.md"]), kotlinRelease, file);
+	}
+});
+
+test("Kotlin tests, lint and workflows run checks without publishing", () => {
+	for (const file of [
+		"kotlin/src/test/kotlin/ReaderTest.kt",
+		"kotlin/src/androidTest/kotlin/ReaderTest.kt",
+		"kotlin/lint.xml",
+		"kotlin/lint-baseline.xml",
+		"kotlin/.editorconfig",
+		"scripts/kotlin-release.mts",
+		".github/actions/setup-kotlin/action.yml",
+		".github/workflows/kotlin.yml",
+		".github/workflows/kotlin-release.yml",
+	]) {
+		assert.deepEqual(planChanges([file]), kotlinChecks, file);
+	}
+});
+
+test("Changes across platforms keep only the publications warranted by each path", () => {
+	assert.deepEqual(planChanges(["Package.swift", "kotlin/lint.xml"]), {
+		...swiftRelease,
+		kotlin: true,
+	});
+	assert.deepEqual(planChanges(["kotlin/src/main/Book.kt", "react/example/index.html"]), {
+		...kotlinRelease,
+		web: true,
+		pages: true,
+	});
+});
 
 test("Swift sources and manifest release only the Swift package", () => {
 	for (const file of ["Package.swift", "swift/Sources/FlipBook/Reader.swift"]) {
@@ -20,7 +75,7 @@ test("Swift sources and manifest release only the Swift package", () => {
 	}
 	for (const file of [
 		"swift/Tests/FlipBookTests/Reader.swift",
-		"scripts/swift-tag.mts",
+		"scripts/swift-coverage.mts",
 		".swift-format",
 	]) {
 		assert.deepEqual(planChanges([file]), swiftChecks);
@@ -66,14 +121,14 @@ test("Web tests and tooling validate the web packages without distributing them"
 	}
 });
 
-test("Shared and unknown changes validate both platforms without triggering a release", () => {
+test("Shared and unknown changes validate all platforms without triggering a release", () => {
 	for (const file of [
 		"scripts/determine-changes.mts",
 		".github/workflows/ci.yml",
 		"future/build.tool",
 	]) {
-		assert.deepEqual(planChanges([file]), bothChecks);
-		assert.deepEqual(planChanges([file, "Package.swift"]), { ...bothChecks, swift_tag: true });
+		assert.deepEqual(planChanges([file]), allChecks);
+		assert.deepEqual(planChanges([file, "Package.swift"]), { ...allChecks, swift_tag: true });
 	}
 });
 
@@ -92,7 +147,7 @@ test("PR, merge-group and push compare the supplied base, preserving deletions a
 			assert.equal(base, sha);
 			return "base/src/old\nfile.ts\0swift/Sources/FlipBook/new.swift\0";
 		});
-		assert.deepEqual(plan, bothReleases);
+		assert.deepEqual(plan, { ...webRelease, swift: true, swift_tag: true });
 		assert.deepEqual(
 			determineChanges(event, sha, () => "Package.swift\0"),
 			swiftRelease,
@@ -104,10 +159,10 @@ test("PR, merge-group and push compare the supplied base, preserving deletions a
 	}
 });
 
-test("Manual and missing-base events exercise both without publishing, bad comparisons fail", () => {
-	assert.deepEqual(determineChanges("workflow_dispatch", "a".repeat(40)), bothChecks);
-	assert.deepEqual(determineChanges("push", "0".repeat(40)), bothChecks);
-	assert.deepEqual(determineChanges("pull_request", undefined), bothChecks);
+test("Manual and missing-base events exercise all without publishing, bad comparisons fail", () => {
+	assert.deepEqual(determineChanges("workflow_dispatch", "a".repeat(40)), allChecks);
+	assert.deepEqual(determineChanges("push", "0".repeat(40)), allChecks);
+	assert.deepEqual(determineChanges("pull_request", undefined), allChecks);
 	assert.throws(() => determineChanges("push", "--bad"), /Invalid comparison/);
 	assert.throws(
 		() =>
@@ -124,17 +179,36 @@ test("Only the routing booleans go to the Actions output file", () => {
 		encoding: "utf8",
 		stdio: ["ignore", "pipe", "pipe"],
 	});
-	assert.equal(output, "web=true\nswift=true\nnpm=false\npages=false\nswift_tag=false\n");
+	assert.equal(
+		output,
+		"web=true\nswift=true\nkotlin=true\nnpm=false\npages=false\nswift_tag=false\nkotlin_release=false\n",
+	);
 	const ci = readFileSync(".github/workflows/ci.yml", "utf8");
 	assert.ok(ci.includes('node scripts/determine-changes.mts >> "$GITHUB_OUTPUT"'));
 });
 
-test("Swift tag progression ignores npm, orders patches numerically and tolerates a rerun", () => {
+test("The required Build gate waits for and enforces selected Kotlin tests", () => {
+	const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+	const android = ci.split("\n  kotlin-tests:\n")[1].split("\n  swift-tests:\n")[0];
+	assert.ok(android.includes("if: needs.changes.outputs.kotlin == 'true'"));
+	assert.ok(android.includes("uses: ./.github/workflows/kotlin.yml"));
+	assert.ok(android.includes("contents: read"));
+	const build = ci.split("\n  build:\n")[1].split("\n  swift-release:\n")[0];
+	assert.ok(build.includes("needs.kotlin-tests.result"));
+	assert.ok(build.includes('if [[ "$KOTLIN" == true ]]; then'));
+	assert.ok(build.includes('[[ "$KOTLIN_TESTS" == success ]]'));
+});
+
+test("Native versions are independent, order patches numerically and tolerate reruns", () => {
 	const web = "v0.0.0-alpha.137";
-	assert.equal(nextSwiftTag([web, "swift-v0.1.invalid"], [web]), "swift-v0.1.0");
+	assert.equal(nextPlatformTag("swift", [web, "swift-v0.1.invalid"], [web]), "swift-v0.1.0");
 	const tags = [web, "swift-v0.1.10", "swift-v0.1.9"];
-	assert.equal(nextSwiftTag(tags, []), "swift-v0.1.11");
-	assert.equal(nextSwiftTag(tags, ["swift-v0.1.9"]), undefined);
+	assert.equal(nextPlatformTag("swift", tags, []), "swift-v0.1.11");
+	assert.equal(nextPlatformTag("swift", tags, ["swift-v0.1.9"]), undefined);
+	assert.equal(nextPlatformTag("kotlin", tags, tags), "kotlin-v0.1.0");
+	tags.push("kotlin-v0.1.2");
+	assert.equal(nextPlatformTag("kotlin", tags, []), "kotlin-v0.1.3");
+	assert.equal(nextPlatformTag("kotlin", tags, ["kotlin-v0.1.2"]), undefined);
 });
 
 test("Only the release workflow opens a version bump pull request", () => {
@@ -181,12 +255,15 @@ test("Only validated pushes distribute each selected platform, with distinct tag
 	const ci = readFileSync(".github/workflows/ci.yml", "utf8");
 	assert.match(ci, /name: Build\s+if: always\(\)/);
 	assert.match(ci, /name: Deploy to GitHub Pages/);
-	for (const output of ["npm", "pages", "swift_tag"]) {
+	for (const output of ["npm", "pages", "swift_tag", "kotlin_release"]) {
 		assert.ok(
 			ci.includes(`github.event_name == 'push' && needs.changes.outputs.${output} == 'true'`),
 		);
 	}
-	assert.equal(ci.match(/needs\.build\.result == 'success'/g)?.length, 3);
+	for (const id of ["release", "deploy-pages", "swift-release", "kotlin-release"]) {
+		const job = ci.split(`\n  ${id}:\n`)[1].split("\n\n")[0];
+		assert.ok(job.includes("needs.build.result == 'success'"), id);
+	}
 	assert.match(ci, /git tag -a "\$tag" "\$GITHUB_SHA"/);
 	assert.match(ci, /target_commitish: \$\{\{ github\.sha \}\}/);
 	assert.match(
@@ -197,4 +274,16 @@ test("Only validated pushes distribute each selected platform, with distinct tag
 		readFileSync(".github/workflows/auto-bump-version.yml", "utf8"),
 		/startsWith\(github\.event\.release\.tag_name, 'v'\)/,
 	);
+});
+
+test("Android release stages a matching source tag and signs only the published artifacts", () => {
+	const release = readFileSync("scripts/kotlin-publish.sh", "utf8");
+	assert.ok(release.includes("git push --atomic origin"));
+	assert.ok(release.includes("scripts/platform-tag.mts kotlin"));
+	const central = readFileSync(".github/workflows/kotlin-central.yml", "utf8");
+	assert.ok(central.includes("if: github.ref == 'refs/heads/master'"));
+	assert.ok(central.includes("environment: maven-central"));
+	assert.ok(central.includes("git merge-base --is-ancestor"));
+	assert.ok(central.includes("git archive"));
+	assert.ok(!central.includes("gradlew"));
 });

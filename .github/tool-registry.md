@@ -110,6 +110,10 @@ Each entry should include:
 - Index civil days in UTC and construct local dates from their civil fields. Dividing elapsed local hours by 24 would make clock changes affect date indexing.
 - The previous demo conversion file claimed its Hebcal port was MIT-licensed, but [upstream declares GPL-2.0-or-later](https://github.com/hebcal/hdate-js/blob/main/package.json). The port was replaced with platform calls; no copied calendar algorithm, package, or network service remains.
 
+## Android library
+
+Use the Gradle 9.9.4 wrapper under `kotlin/` with JDK 25 and Android Gradle Plugin 9.5.3. The [Android publication](https://developer.android.com/build/publish-library/upload-library) includes the release AAR, POM, Gradle metadata, sources, and API documentation.
+
 ## Swift Package Manager
 
 Swift 6.4.4, tools version 5.9, 2026-12-26

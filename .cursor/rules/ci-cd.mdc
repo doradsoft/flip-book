@@ -1,6 +1,6 @@
 ---
 description: flip-book platform CI and publishing
-globs: .github/workflows/*,base/package.json,react/package.json,Package.swift,swift/**
+globs: .github/workflows/*,base/package.json,react/package.json,Package.swift,swift/**,kotlin/**
 alwaysApply: false
 ---
 
@@ -12,3 +12,4 @@ Never run `npm publish` or create GitHub releases manually.
 - Web package changes on master cut a `v*` release with `scripts/next-version.mts`. The release event triggers `cd.yml` via `BOT_PAT`. Both npm publishers use the `doradsoft/flip-book` repository and the `npm` environment. Keep `html-flip-book-vanilla` and `html-flip-book-react` stable for consumers.
 - The auto-bump workflow prepares the next web version on master. Leave manifest versions synchronized.
 - A release of the Swift package tags its tested commit as `swift-v0.1.N`. Pin the tagged commit in consuming Xcode projects. Swift-only changes do not release npm packages or deploy Pages.
+- Kotlin publishes the Android AAR, metadata, sources and documentation to the public `maven` branch with a matching `kotlin-v0.1.N` tag. Never edit the published branch by hand.

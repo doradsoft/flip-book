@@ -21,7 +21,25 @@ const webChecks = new Set([
 	".github/workflows/auto-bump-version.yml",
 ]);
 
-const none = { web: false, swift: false, npm: false, pages: false, swift_tag: false };
+const kotlinBuildInputs = new Set([
+	"kotlin/build.gradle.kts",
+	"kotlin/settings.gradle.kts",
+	"kotlin/gradle.properties",
+	"kotlin/gradlew",
+	"kotlin/gradlew.bat",
+	"kotlin/consumer-rules.pro",
+	"kotlin/proguard-rules.pro",
+]);
+
+const none = {
+	web: false,
+	swift: false,
+	kotlin: false,
+	npm: false,
+	pages: false,
+	swift_tag: false,
+	kotlin_release: false,
+};
 type Action = keyof typeof none;
 
 function webActions(file: string): Action[] {
@@ -41,16 +59,30 @@ function webActions(file: string): Action[] {
 	return [];
 }
 
+function nativeActions(file: string): Action[] {
+	if (file === "Package.swift" || file.startsWith("swift/Sources/")) return ["swift", "swift_tag"];
+	if (/^(swift\/|\.swift|Package\.resolved$|scripts\/swift-)/.test(file)) return ["swift"];
+	if (
+		kotlinBuildInputs.has(file) ||
+		/^kotlin\/(src\/main|gradle|buildSrc|build-logic)\//.test(file)
+	) {
+		return ["kotlin", "kotlin_release"];
+	}
+	if (/^(kotlin\/|scripts\/kotlin-|\.github\/actions\/setup-kotlin\/)/.test(file)) return ["kotlin"];
+	if (/^\.github\/workflows\/kotlin[^/]*\.yml$/.test(file)) return ["kotlin"];
+	return [];
+}
+
 function actionsFor(file: string): Action[] {
 	if (webChecks.has(file)) return ["web"];
 	// Markdown in the web demo is rendered book content.
 	if (/^(docs|badges)\//.test(file) || /^(?:[^/]*|.*\/README)\.md$/i.test(file)) return [];
-	if (file === "Package.swift" || file.startsWith("swift/Sources/")) return ["swift", "swift_tag"];
-	if (/^(swift\/|\.swift|Package\.resolved$|scripts\/swift-)/.test(file)) return ["swift"];
+	const native = nativeActions(file);
+	if (native.length) return native;
 
-	// Shared workflows and unfamiliar paths need both suites without publication.
+	// Shared workflows and unfamiliar paths need all suites without publication.
 	const actions = webActions(file);
-	return actions.length ? actions : ["web", "swift"];
+	return actions.length ? actions : ["web", "swift", "kotlin"];
 }
 
 /** Select CI separately from releases, accumulating every action across the diff. */
@@ -59,9 +91,11 @@ export function planChanges(files: string[]) {
 	return {
 		web: selected.has("web"),
 		swift: selected.has("swift"),
+		kotlin: selected.has("kotlin"),
 		npm: selected.has("npm"),
 		pages: selected.has("pages"),
 		swift_tag: selected.has("swift_tag"),
+		kotlin_release: selected.has("kotlin_release"),
 	};
 }
 
@@ -72,7 +106,7 @@ export function determineChanges(
 ) {
 	// Manual checks and a new branch have no trustworthy publication range.
 	if (event === "workflow_dispatch" || !base || /^0+$/.test(base)) {
-		return { ...none, web: true, swift: true };
+		return { ...none, web: true, swift: true, kotlin: true };
 	}
 	if (!/^[0-9a-f]{40}$/.test(base)) throw new Error("Invalid comparison commit");
 
