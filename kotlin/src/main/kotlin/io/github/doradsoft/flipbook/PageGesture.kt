@@ -11,24 +11,28 @@ internal class PageGesture(private val touchSlop: Int) {
     private var downY = 0f
     private var lastX = 0f
     val dragging: Boolean get() = owner == Owner.BOOK
-    val stationary: Boolean get() = owner == Owner.UNDECIDED
+    var stationary: Boolean = false
+        private set
 
     fun begin(x: Float, y: Float, interrupting: Boolean) {
         downX = x
         downY = y
         lastX = x
+        stationary = !interrupting
         owner = if (interrupting) Owner.BOOK else Owner.UNDECIDED
     }
 
     fun move(x: Float, y: Float, contentOwnsDrag: (Float, Float) -> Boolean): Float {
-        if (stationary) {
+        if (owner == Owner.UNDECIDED) {
             val dx = abs(x - downX)
             val dy = abs(y - downY)
             if (maxOf(dx, dy) <= touchSlop) return 0f
-            owner = if (dx > touchSlop && dx > dy * HORIZONTAL_DOMINANCE && !contentOwnsDrag(downX, downY)) {
-                Owner.BOOK
-            } else {
-                Owner.CONTENT
+            stationary = false
+            owner = when {
+                contentOwnsDrag(downX, downY) -> Owner.CONTENT
+                dx > dy * HORIZONTAL_DOMINANCE -> Owner.BOOK
+                dy > touchSlop -> Owner.CONTENT
+                else -> Owner.UNDECIDED
             }
         }
         if (!dragging) return 0f
@@ -38,6 +42,7 @@ internal class PageGesture(private val touchSlop: Int) {
     }
 
     fun end() {
+        stationary = false
         owner = Owner.CONTENT
     }
 

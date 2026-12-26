@@ -52,7 +52,7 @@ Supply a stable, unique ID for each logical page. The wrapper keeps both panes p
 
 ## Android installation
 
-Use `mavenCentral()` in `dependencyResolutionManagement.repositories` and add `implementation("io.github.doradsoft:flip-book:0.1.1")` to the app dependencies. Requires Android API 24 or later.
+Use `mavenCentral()` in `dependencyResolutionManagement.repositories` and add `implementation("io.github.doradsoft:flip-book:0.1.2")` to the app dependencies. Requires Android API 24 or later.
 
 Maven Central releases are signed with the [DoradSoft Flip Book key](https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x57527E3F3147878F2E45803E53DDC53A45CFDF8C). The fingerprint is `57527E3F3147878F2E45803E53DDC53A45CFDF8C`.
 
