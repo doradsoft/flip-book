@@ -21,6 +21,29 @@ class PageGestureTest {
         assertEquals(-15f, gesture.move(65f, 50f) { _, _ -> false }, 0f)
     }
 
+    /** The first move is outside tap slop but does not yet start a vertical scroll. */
+    @Test
+    fun `an ambiguous diagonal start can become a horizontal turn`() {
+        gesture.begin(200f, 50f, interrupting = false)
+        assertEquals(0f, gesture.move(189f, 58f) { _, _ -> false }, 0f)
+        assertFalse(gesture.stationary)
+        assertFalse(gesture.dragging)
+        assertEquals(-180f, gesture.move(20f, 58f) { _, _ -> false }, 0f)
+        assertTrue(gesture.dragging)
+    }
+
+    /** Never take a gesture back from the child after the direction is resolved. */
+    @Test
+    fun `an ambiguous start respects nested content and subsequent vertical scrolling`() {
+        gesture.begin(0f, 0f, interrupting = false)
+        gesture.move(11f, 8f) { _, _ -> true }
+        assertEquals(0f, gesture.move(180f, 8f) { _, _ -> false }, 0f)
+        gesture.begin(0f, 0f, interrupting = false)
+        gesture.move(11f, 8f) { _, _ -> false }
+        gesture.move(11f, 12f) { _, _ -> false }
+        assertEquals(0f, gesture.move(180f, 12f) { _, _ -> false }, 0f)
+    }
+
     /** Vertical scrolling cannot change ownership midway. */
     @Test
     fun `a vertical start stays with the content`() {

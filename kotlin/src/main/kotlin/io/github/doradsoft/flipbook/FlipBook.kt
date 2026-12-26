@@ -159,7 +159,9 @@ class FlipBook private constructor(
     override fun computeScroll() = motion.advance()
 
     private class AttachedPages : PageNavigation {
-        private class Page(val view: View, val importance: Int = view.importantForAccessibility)
+        private class Page(val view: View, val importance: Int = view.importantForAccessibility) {
+            val focus = PageFocus(view)
+        }
 
         lateinit var book: FlipBook
         private val window = PageWindow<Page>()
@@ -190,12 +192,19 @@ class FlipBook private constructor(
             return accepted
         }
 
-        fun realize(center: Int) {
+        fun realize(center: Int, followFocus: Boolean = false) {
             val content = book.adapter ?: return
             window.update(book.turns.window(center), ::detach) { index, recycled ->
                 val page = Page(content.bindPage(index, recycled?.view))
+                if (index != center) page.focus.block()
                 book.addView(page.view)
                 page
+            }
+            val current = window[center]
+            current?.focus?.restore()
+            if (followFocus && current?.view?.requestFocus(FOCUS_FORWARD) != true) book.requestFocus()
+            window.forEach { index, page ->
+                if (index != center) page.focus.block()
             }
             book.requestLayout()
         }
@@ -205,6 +214,7 @@ class FlipBook private constructor(
         private fun detach(page: Page) {
             page.view.importantForAccessibility = page.importance
             book.removeView(page.view)
+            page.focus.restore()
         }
 
         fun layout() {
@@ -338,8 +348,9 @@ class FlipBook private constructor(
             if (target == position) {
                 pages.layout()
             } else {
+                val followFocus = currentPage()?.hasFocus() == true
                 position = target
-                pages.realize(target)
+                pages.realize(target, followFocus)
                 adapter?.onPositionCommitted(target)
             }
         }
