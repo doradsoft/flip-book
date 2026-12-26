@@ -280,10 +280,33 @@ test("Android release stages a matching source tag and signs only the published 
 	const release = readFileSync("scripts/kotlin-publish.sh", "utf8");
 	assert.ok(release.includes("git push --atomic origin"));
 	assert.ok(release.includes("scripts/platform-tag.mts kotlin"));
-	const central = readFileSync(".github/workflows/kotlin-central.yml", "utf8");
-	assert.ok(central.includes("if: github.ref == 'refs/heads/master'"));
-	assert.ok(central.includes("environment: maven-central"));
+	const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+	const central = ci.split("\n  kotlin-central:\n")[1].split("\n  swift-release:\n")[0];
+	assert.ok(central.includes("github.ref == 'refs/heads/master'"));
+	assert.ok(central.includes("needs.build.result == 'success'"));
+	assert.ok(central.includes("needs.kotlin-release.result == 'success'"));
+	assert.ok(central.includes("needs.kotlin-release.outputs.version != ''"));
 	assert.ok(central.includes("git merge-base --is-ancestor"));
 	assert.ok(central.includes("git archive"));
 	assert.ok(!central.includes("gradlew"));
+});
+
+test("Central credentials stay in one environment job and manual signing defaults to no upload", () => {
+	const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+	const [before, rest] = ci.split("\n  kotlin-central:\n");
+	const [job, after] = rest.split("\n  swift-release:\n");
+	assert.ok(job.includes("environment: maven-central"));
+	assert.ok(job.includes("contents: read"));
+	assert.ok(job.includes("persist-credentials: false"));
+	assert.ok(!job.includes("secrets: inherit"));
+	for (const name of ["MAVEN_SIGNING_KEY", "MAVEN_SIGNING_PASSWORD", "CENTRAL_CREDENTIALS"]) {
+		assert.ok(job.includes(`secrets.${name}`));
+		assert.ok(!(before + after).includes(`secrets.${name}`));
+	}
+	assert.match(before, /central_publish:\s+description: [^\n]+\s+type: boolean\s+default: false/);
+	assert.ok(job.includes("github.event_name == 'workflow_dispatch' && inputs.central_version != ''"));
+	const [sign, upload] = job.split("if: github.event_name == 'push' || inputs.central_publish");
+	assert.ok(sign.includes("bash scripts/kotlin-sign.sh"));
+	assert.ok(!sign.includes("CENTRAL_CREDENTIALS"));
+	assert.ok(upload.includes("node scripts/kotlin-central.mjs"));
 });
