@@ -1,0 +1,116 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "io.github.doradsoft",
+    "module": "flip-book",
+    "version": "0.1.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.9.4"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "flip-book-0.1.0.aar",
+          "url": "flip-book-0.1.0.aar",
+          "size": 33088,
+          "sha512": "d9d63c3a50c12445057c8b26ef289fb1a6df9292ba6da5df62243c1f29cfd8d22508ead8924744166ab620a49e2ea3bb0b6c6d0ea5c39e4846e6ca6e8ba786d5",
+          "sha256": "26fdc737293f335758cea97202f4594a3c83075b8e325d7f868cf210da049759",
+          "sha1": "d535529e6a9a8ca2a5d8c83810387c80f744f04d",
+          "md5": "3da69eea0f90ecf7ab355c13500b60ae"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "flip-book-0.1.0.aar",
+          "url": "flip-book-0.1.0.aar",
+          "size": 33088,
+          "sha512": "d9d63c3a50c12445057c8b26ef289fb1a6df9292ba6da5df62243c1f29cfd8d22508ead8924744166ab620a49e2ea3bb0b6c6d0ea5c39e4846e6ca6e8ba786d5",
+          "sha256": "26fdc737293f335758cea97202f4594a3c83075b8e325d7f868cf210da049759",
+          "sha1": "d535529e6a9a8ca2a5d8c83810387c80f744f04d",
+          "md5": "3da69eea0f90ecf7ab355c13500b60ae"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "flip-book-0.1.0-sources.jar",
+          "url": "flip-book-0.1.0-sources.jar",
+          "size": 7323,
+          "sha512": "96db932250944a6804afb8697b49c8e181c4a42f2353401ebd95c0852b0a4cd620c4ac80b12e0c6346dc9988780569b0bf84c46a2045115207cf8a4579ea1cb6",
+          "sha256": "9a4e11a9ac0c8d2fc2a1fd224b8cb914416b353f55f938c9dddcadd03a3c964d",
+          "sha1": "2f6fd44fdc0d0f45a474ffd04b56c21d91e79133",
+          "md5": "64a7dea092010d008c1db600efed8d37"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseJavaDocPublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "javadoc",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "flip-book-0.1.0-javadoc.jar",
+          "url": "flip-book-0.1.0-javadoc.jar",
+          "size": 473355,
+          "sha512": "7c69550acfd65c2b5e3e7bb7d9057dc3c9d5484f6c784e1ef578d46d24d744c164509b98180f0b607cc24d1ea53663c75c479ca655e63cf96de879bb1af2ca5b",
+          "sha256": "d1555b11dd6616949f6122f961ab3ee24b6d2c2d41c386b64d3c2fac09148474",
+          "sha1": "cd8a90b8d6a3f645718c5635a7ce7b07b8e7ebb2",
+          "md5": "5070a6f8baf3f1ce7de9f4f91381e79d"
+        }
+      ]
+    }
+  ]
+}
