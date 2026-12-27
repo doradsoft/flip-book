@@ -7,10 +7,11 @@ engines:
   # trust model depends on, and the test file's size is the behavioral
   # coverage itself. Splitting either for metric compliance would break
   # byte-level sync with the upstream copies maintained in bible-on-site.
-  # Repo-wide disable mirrors the bible-on-site precedent; the scoped
-  # exclusion is the documented mechanism and stays as the reliable floor.
+  # Codacy documents that tools can only be enabled or disabled in the web
+  # UI, and the undocumented enabled key invalidates the whole metric block
+  # in practice: with it present the exclusion below was ignored, while the
+  # eslint exclusions in this same file applied correctly.
   metric:
-    enabled: false
     exclude_paths:
       - "devops/github/ci/**"
   # devops/github/ci/ is byte-synced from bible-on-site and is already covered
