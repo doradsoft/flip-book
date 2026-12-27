@@ -27,3 +27,12 @@ engines:
   eslint-9:
     exclude_paths:
       - "devops/github/ci/**"
+
+# Root-level exclusion, mirroring the dual-entry practice in bible-on-site
+# whose comments record that Codacy reliably honors the global list. The
+# engine-scoped metric exclusion above did not suppress the complexity and
+# length findings in practice, and the documented tool-disable control lives
+# only in the web UI. Coverage cost is nil: these files are byte-synced from
+# bible-on-site, where the upstream copies are fully scanned.
+exclude_paths:
+  - "devops/github/ci/**"
