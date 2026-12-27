@@ -1,13 +1,13 @@
 # Contributing
 
-Thank you for your interest in contributing to HTML Flip Book!
+Thank you for your interest in contributing to Flip Book!
 
 ## Development Setup
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/DoradSoft/html-flip-book.git
-   cd html-flip-book
+   git clone https://github.com/DoradSoft/flip-book.git
+   cd flip-book
    ```
 
 2. Install dependencies ([Bun](https://bun.com) is the package manager):
@@ -26,7 +26,40 @@ Thank you for your interest in contributing to HTML Flip Book!
    bun run dev
    ```
 
-## Commands
+## Platform tests and releases
+
+The web packages share a Bun workspace. Swift Package Manager reads the root `Package.swift` and builds the sources in `swift/`. To work only on Swift, clone the repository and use Xcode directly. The Swift library has no npm dependencies.
+
+```sh
+swift test
+xcodebuild test -scheme FlipBook -destination 'platform=iOS Simulator,name=iPhone 17'
+```
+
+Use an installed simulator for the second command. The portable suite covers navigation and turn state. The simulator suite also exercises UIKit and SwiftUI.
+
+The Android library in `kotlin/` uses the Gradle wrapper, JDK 25 and Android SDK 37.1. To run the checks and inspect a local Maven publication, run the following in that directory.
+
+```shell
+./gradlew testDebugUnitTest lintDebug assembleRelease publishReleasePublicationToStagingRepository
+```
+
+The local repository is in `kotlin/build/repository`. The generated AAR, sources and API documentation are verified in CI.
+
+- Pull requests and merge groups validate the affected platforms. Shared CI changes validate all three. The required Build check collects the selected results.
+- On master, web package changes create a `v*` release. The `cd.yml` workflow uses npm trusted publishing for `html-flip-book-vanilla` and `html-flip-book-react`. Both publishers point to `doradsoft/flip-book` and use the `npm` environment.
+- Swift releases use annotated `swift-v0.1.N` tags on tested commits. Pin the commit in Xcode. The unprefixed semantic version series belongs to the web packages.
+- Android releases publish `io.github.doradsoft:flip-book` to the public [Maven branch](https://github.com/doradsoft/flip-book/tree/maven). The release job pushes the updated Maven tree and the corresponding `kotlin-v0.1.N` source tag together. An existing version cannot be overwritten.
+- Each platform releases independently. Native test-only edits run their own checks and do not publish. Demo changes deploy Pages without a package release.
+
+### Publishing to Maven Central
+
+The master-only `maven-central` GitHub environment holds `MAVEN_SIGNING_KEY`, `MAVEN_SIGNING_PASSWORD` and `CENTRAL_CREDENTIALS`. The last secret contains the Central Portal token pair in `username:password` format. Renew it in [Sonatype](https://central.sonatype.com/usertoken) before expiry.
+
+After a new Android release, [Continuous Integration](https://github.com/doradsoft/flip-book/actions/workflows/ci.yml) checks the source tag, signs the archived files and submits the bundle for automatic publication. Verify signatures with [the public key](https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x57527E3F3147878F2E45803E53DDC53A45CFDF8C), fingerprint `57527E3F3147878F2E45803E53DDC53A45CFDF8C`.
+
+To test signing, run Continuous Integration on `master` with `central_version` set to an existing Android version. The job verifies the signatures and retains the signed bundle as a workflow artifact. For a failed upload, check [deployment status](https://central.sonatype.com/publishing/deployments) first. Enable `central_publish` only to retry an unpublished version.
+
+## Web commands
 
 | Task | Command |
 |------|---------|
