@@ -1380,6 +1380,61 @@ describe("FlipBook", () => {
 			},
 		);
 
+		it("rejects drag navigation while its input gate is closed", () => {
+			const pages = createPages(6);
+			let navigationInputReady = false;
+			const flipBook = new FlipBook({
+				pagesCount: pages.length,
+				initialTurnedLeaves: [0],
+				enableHistory: false,
+				canStartNavigationInput: () => navigationInputReady,
+			});
+			try {
+				flipBook.render(".flipbook-container");
+				const internals = getFlipBookInternals(flipBook);
+				const event = {
+					...createDragEvent("start", { x: 600, y: 200 }),
+					deltaX: -100,
+					deltaY: 0,
+					pointerType: "mouse",
+				};
+				internals.onDragStart(event);
+				internals.onDragUpdate(event);
+				expect(internals.activeFlips.size).toBe(0);
+
+				navigationInputReady = true;
+				internals.onDragStart(event);
+				internals.onDragUpdate(event);
+				expect(internals.activeFlips.size).toBe(1);
+			} finally {
+				flipBook.destroy();
+			}
+		});
+
+		it("does not consult the navigation input gate for vertically locked touch scrolling", () => {
+			const pages = createPages(6);
+			const canStartNavigationInput = vi.fn(() => false);
+			const flipBook = new FlipBook({
+				pagesCount: pages.length,
+				enableHistory: false,
+				canStartNavigationInput,
+			});
+			try {
+				flipBook.render(".flipbook-container");
+				const internals = getFlipBookInternals(flipBook);
+				internals.onDragStart({
+					...createDragEvent("start", { x: 400, y: 200 }),
+					deltaX: 0,
+					deltaY: 100,
+					pointerType: "touch",
+				});
+				expect(canStartNavigationInput).not.toHaveBeenCalled();
+				expect(internals.activeFlips.size).toBe(0);
+			} finally {
+				flipBook.destroy();
+			}
+		});
+
 		it("uses the pan target to exclude synthetic gestures without a recorded press", () => {
 			const pages = createPages(6);
 			const excluded = document.createElement("div");

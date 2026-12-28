@@ -140,6 +140,21 @@ export interface FlipBookOptions {
 	 */
 	keepPageContentLayout?: boolean;
 	/**
+	 * Total leaves in each direction whose covered content should stay mounted and
+	 * layout-ready for immediate consecutive turns. Requires leavesBuffer and
+	 * keepPageContentLayout. When set through the React adapter, navigation input
+	 * stays disabled on initial presentation until that runway has mounted and
+	 * committed its layout. The paper visibility buffer itself is unchanged.
+	 * Default: leavesBuffer + 3 when leavesBuffer is zero, otherwise leavesBuffer + 2.
+	 */
+	preparedTurnRunwayLeaves?: number;
+	/**
+	 * Input gate used by adapters while initial content is preparing. Returning false
+	 * rejects user-initiated bookmark and drag navigation without blocking scrolling
+	 * or programmatic navigation. Default: input is always allowed.
+	 */
+	canStartNavigationInput?: () => boolean;
+	/**
 	 * Page indices that are cover pages (sized to coverAspectRatio instead of leafAspectRatio).
 	 * Both sides of a cover leaf use coverSize.
 	 * If "auto", uses first and last pages: [0, pagesCount-1].

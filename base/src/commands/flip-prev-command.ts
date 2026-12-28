@@ -1,3 +1,4 @@
+import { navigationInputReady } from "./navigation-input-ready";
 import type { FlipNavCommand, HotkeyBinding } from "./types";
 
 const hotkeys: HotkeyBinding[] = [{ key: "ArrowLeft" }, { key: "PageUp" }];
@@ -13,5 +14,5 @@ export const flipPrevCommand: FlipNavCommand = {
 		ctx.handle?.flipPrev();
 		return undefined;
 	},
-	canExecute: (ctx) => (ctx.handle?.getCurrentPageIndex() ?? 0) > 0,
+	canExecute: (ctx) => navigationInputReady(ctx) && (ctx.handle?.getCurrentPageIndex() ?? 0) > 0,
 };

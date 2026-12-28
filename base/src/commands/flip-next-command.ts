@@ -1,3 +1,4 @@
+import { navigationInputReady } from "./navigation-input-ready";
 import type { FlipNavCommand, HotkeyBinding } from "./types";
 
 const hotkeys: HotkeyBinding[] = [
@@ -18,5 +19,6 @@ export const flipNextCommand: FlipNavCommand = {
 		return undefined;
 	},
 	canExecute: (ctx) =>
+		navigationInputReady(ctx) &&
 		(ctx.handle?.getCurrentPageIndex() ?? 0) < (ctx.handle?.getTotalPages() ?? 0) - 1,
 };

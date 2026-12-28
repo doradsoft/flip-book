@@ -1,7 +1,10 @@
 import { act, render, screen } from "@testing-library/react";
-import { Profiler } from "react";
+import { createRef, Profiler } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { FlipBook } from "../FlipBook";
+import { FlipBook, type FlipBookHandle } from "../FlipBook";
+import { NextButton } from "../toolbar/NextButton";
+import { PageIndicator } from "../toolbar/PageIndicator";
+import { Toolbar } from "../toolbar/Toolbar";
 
 import { mocked } from "./fixtures/mock-flipbook";
 
@@ -444,6 +447,160 @@ describe("FlipBook React Component", () => {
 			rendered.unmount();
 			queue.restore();
 		}
+	});
+
+	it("keeps navigation input unready until the explicit turn runway mounts and commits", () => {
+		const queue = mockPageFrames();
+		const ref = createRef<FlipBookHandle>();
+		const rendered = render(
+			<FlipBook
+				ref={ref}
+				pages={Array.from({ length: 30 }, (_, index) => `Runway ${index}`)}
+				leavesBuffer={0}
+				keepPageContentLayout
+				preparedTurnRunwayLeaves={4}
+			/>,
+		);
+		try {
+			const engine = mocked.instances[0];
+			expect(engine.options.preparedTurnRunwayLeaves).toBe(4);
+			expect((engine.options.canStartNavigationInput as () => boolean)()).toBe(false);
+			expect(ref.current?.isNavigationInputReady?.()).toBe(false);
+			for (const index of [0, 1, 2, 3]) expect(screen.getByText(`Runway ${index}`)).toBeTruthy();
+			expect(screen.queryByText("Runway 4")).toBeNull();
+			expect(screen.queryByText("Runway 9")).toBeNull();
+
+			for (let page = 4; page <= 9; page++) {
+				queue.step();
+				queue.step();
+				expect(screen.getByText(`Runway ${page}`)).toBeTruthy();
+				expect(ref.current?.isNavigationInputReady?.()).toBe(false);
+			}
+
+			queue.step();
+			expect(ref.current?.isNavigationInputReady?.()).toBe(false);
+			queue.step();
+			expect(ref.current?.isNavigationInputReady?.()).toBe(true);
+			expect((engine.options.canStartNavigationInput as () => boolean)()).toBe(true);
+		} finally {
+			rendered.unmount();
+			queue.restore();
+		}
+	});
+
+	it("does not wait for distant covers before the initial turn runway is ready", () => {
+		const queue = mockPageFrames();
+		const ref = createRef<FlipBookHandle>();
+		const rendered = render(
+			<FlipBook
+				ref={ref}
+				pages={Array.from({ length: 40 }, (_, index) => `Deep runway ${index}`)}
+				leavesBuffer={0}
+				keepPageContentLayout
+				preparedTurnRunwayLeaves={2}
+				initialTurnedLeaves={Array.from({ length: 10 }, (_, index) => index)}
+			/>,
+		);
+		try {
+			expect(ref.current?.isNavigationInputReady?.()).toBe(false);
+			for (const page of [23, 16, 15, 14]) {
+				queue.step();
+				queue.step();
+				expect(screen.getByText(`Deep runway ${page}`)).toBeTruthy();
+				expect(ref.current?.isNavigationInputReady?.()).toBe(false);
+			}
+			queue.step();
+			expect(ref.current?.isNavigationInputReady?.()).toBe(false);
+			queue.step();
+			expect(ref.current?.isNavigationInputReady?.()).toBe(true);
+		} finally {
+			rendered.unmount();
+			queue.restore();
+		}
+	});
+
+	it("enables the next-page command only after the runway readiness barrier", () => {
+		vi.useFakeTimers();
+		const queue = mockPageFrames();
+		const ref = createRef<FlipBookHandle>();
+		const pageSemantics = {
+			indexToSemanticName: (index: number) => String(index + 1),
+			semanticNameToIndex: (name: string) => Number(name) - 1,
+			indexToTitle: (index: number) => `Page ${index + 1}`,
+		};
+		const rendered = render(
+			<>
+				<FlipBook
+					ref={ref}
+					pages={Array.from({ length: 30 }, (_, index) => `Command runway ${index}`)}
+					leavesBuffer={0}
+					keepPageContentLayout
+					preparedTurnRunwayLeaves={4}
+					pageSemantics={pageSemantics}
+					className="command-runway"
+				/>
+				<Toolbar flipBookRef={ref} pageSemantics={pageSemantics}>
+					<NextButton />
+					<PageIndicator />
+				</Toolbar>
+			</>,
+		);
+		try {
+			const nextButton = screen.getByRole("button", { name: "Next page" }) as HTMLButtonElement;
+			const indicator = screen.getByRole("textbox", { name: "Go to page" }) as HTMLInputElement;
+			expect(nextButton.disabled).toBe(true);
+			expect(indicator.disabled).toBe(true);
+			for (let page = 4; page <= 9; page++) {
+				queue.step();
+				queue.step();
+			}
+			queue.step();
+			queue.step();
+			expect(ref.current?.isNavigationInputReady?.()).toBe(true);
+			expect(nextButton.disabled).toBe(true);
+			act(() => {
+				vi.advanceTimersByTime(200);
+			});
+			expect(
+				(screen.getByRole("button", { name: "Next page" }) as HTMLButtonElement).disabled,
+			).toBe(false);
+			expect(
+				(screen.getByRole("textbox", { name: "Go to page" }) as HTMLInputElement).disabled,
+			).toBe(false);
+		} finally {
+			rendered.unmount();
+			queue.restore();
+			vi.useRealTimers();
+		}
+	});
+
+	it("reports navigation input ready immediately without an explicit runway", () => {
+		const ref = createRef<FlipBookHandle>();
+		render(
+			<FlipBook
+				ref={ref}
+				pages={Array.from({ length: 8 }, (_, index) => `Default ${index}`)}
+				leavesBuffer={0}
+				keepPageContentLayout
+			/>,
+		);
+		expect(ref.current?.isNavigationInputReady?.()).toBe(true);
+	});
+
+	it("ignores the explicit runway when retained content layout is disabled", () => {
+		const ref = createRef<FlipBookHandle>();
+		render(
+			<FlipBook
+				ref={ref}
+				pages={Array.from({ length: 30 }, (_, index) => `Unretained ${index}`)}
+				leavesBuffer={0}
+				preparedTurnRunwayLeaves={6}
+				className="unretained-runway"
+			/>,
+		);
+		expect(ref.current?.isNavigationInputReady?.()).toBe(true);
+		expect(screen.getByText("Unretained 7")).toBeTruthy();
+		expect(screen.queryByText("Unretained 8")).toBeNull();
 	});
 
 	it("prepares newly committed slots without invalidating unchanged chapters", () => {

@@ -113,6 +113,35 @@ describe("CommandProvider", () => {
 		expect(result).toBe(true);
 	});
 
+	it.each([
+		["flipNext", flipNextCommand],
+		["flipPrev", flipPrevCommand],
+		["goToFirst", goToFirstCommand],
+		["goToLast", goToLastCommand],
+		["goToToc", goToTocCommand],
+	] as const)("blocks %s while navigation input is not ready", (_name, command) => {
+		const mockRef = createMockFlipBookRef({
+			isNavigationInputReady: vi.fn().mockReturnValue(false),
+		});
+		let result = true;
+		render(
+			<CommandProvider flipBookRef={mockRef} currentPage={2} totalPages={10} direction="ltr">
+				<TestCommandConsumer
+					command={command}
+					onResult={(r) => {
+						result = r;
+					}}
+				/>
+			</CommandProvider>,
+		);
+
+		expect(result).toBe(false);
+		fireEvent.click(screen.getByTestId("exec-btn"));
+		expect(mockRef.current.flipNext).not.toHaveBeenCalled();
+		expect(mockRef.current.flipPrev).not.toHaveBeenCalled();
+		expect(mockRef.current.jumpToPage).not.toHaveBeenCalled();
+	});
+
 	it("should indicate canExecute=false when at last page for flipNext", () => {
 		const mockRef = createMockFlipBookRef({
 			getCurrentPageIndex: vi.fn().mockReturnValue(9),

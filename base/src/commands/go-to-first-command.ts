@@ -1,3 +1,4 @@
+import { navigationInputReady } from "./navigation-input-ready";
 import type { HotkeyBinding, JumpNavCommand } from "./types";
 
 const hotkeys: HotkeyBinding[] = [{ key: "Home" }, { key: "ArrowLeft", modifiers: { ctrl: true } }];
@@ -13,5 +14,5 @@ export const goToFirstCommand: JumpNavCommand = {
 		ctx.handle?.jumpToPage(0);
 		return undefined;
 	},
-	canExecute: (ctx) => ctx.handle?.getCurrentPageIndex() !== 0,
+	canExecute: (ctx) => navigationInputReady(ctx) && ctx.handle?.getCurrentPageIndex() !== 0,
 };

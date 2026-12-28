@@ -164,6 +164,8 @@ class FlipBook {
 	private bookmarkClearance = "";
 	private readonly leavesBuffer?: number;
 	private readonly keepPageContentLayout: boolean;
+	private readonly preparedTurnRunwayLeaves?: number;
+	private readonly canStartNavigationInput?: () => boolean;
 	private previousVisibilityLeaves: Set<number> | undefined;
 	private manualPoseFrame: number | undefined;
 	private pendingManualPose:
@@ -198,6 +200,7 @@ class FlipBook {
 	private pendingFlipStartingY: number | undefined;
 	private pendingFlipDirection: FlipDirection = FlipDirection.None;
 	private isDragging = false;
+	private navigationInputGestureRejected = false;
 	/** Undefined until a native press records the origin; synthetic pans use their target. */
 	private gestureStartedInNoFlipZone: boolean | undefined;
 	private cancelBookmarkPointerDrag: (() => void) | undefined;
@@ -424,6 +427,11 @@ class FlipBook {
 		this.leavesBuffer = options.leavesBuffer;
 		this.keepPageContentLayout =
 			options.keepPageContentLayout === true && options.leavesBuffer != null;
+		this.preparedTurnRunwayLeaves =
+			options.preparedTurnRunwayLeaves == null
+				? undefined
+				: Math.max(0, Math.floor(options.preparedTurnRunwayLeaves));
+		this.canStartNavigationInput = options.canStartNavigationInput;
 		this.coverPageIndices = options.coverPageIndices;
 		this.downloadEnabled = options.enableDownload !== false;
 		this.downloadConfig = undefined;
@@ -1009,7 +1017,9 @@ class FlipBook {
 				currentLeafIndex: Math.floor(this.currentPageIndex / 2),
 				direction: this.direction,
 			}),
-			(pageIndex) => this.jumpToPage(pageIndex),
+			(pageIndex) => {
+				if (this.canStartNavigationInput?.() !== false) this.jumpToPage(pageIndex);
+			},
 			this.pagesCount,
 			this.handleBookmarkPointerDown,
 		);
@@ -1195,7 +1205,13 @@ class FlipBook {
 		// otherwise), plus one retiring leaf. Its window centers on the last
 		// turned face, one leaf behind this first unturned leaf. Retain that
 		// bounded window so completing a turn cannot discard mounted text layout.
-		const contentBuffer = leavesBuffer + (leavesBuffer === 0 ? 3 : 2) + 2;
+		const contentMargin =
+			this.preparedTurnRunwayLeaves == null
+				? leavesBuffer === 0
+					? 3
+					: 2
+				: Math.max(0, this.preparedTurnRunwayLeaves - leavesBuffer);
+		const contentBuffer = leavesBuffer + contentMargin + 2;
 		const plan: BufferVisibilityPlan = {
 			leavesCount,
 			currentLeafIndex,
@@ -1796,6 +1812,7 @@ class FlipBook {
 	}
 
 	private onDragStart(event: HammerInput, fromBookmark = false) {
+		this.navigationInputGestureRejected = false;
 		this.cancelHoverUpdates();
 		if (fromBookmark) this.gestureStartedInNoFlipZone = false;
 		const isTouch = event.pointerType === "touch" || event.srcEvent?.type.startsWith("touch");
@@ -1834,6 +1851,10 @@ class FlipBook {
 				);
 			}
 			if (this.turnZoneGesture === false) return;
+		}
+		if (this.canStartNavigationInput?.() === false) {
+			this.navigationInputGestureRejected = true;
+			return;
 		}
 		// Allow starting a new flip even if others are in auto-flip mode
 		// Only block if we already have a manual flip in progress
@@ -1901,7 +1922,7 @@ class FlipBook {
 	}
 
 	private onDragUpdate(event: HammerInput, fromBookmark = false) {
-		if (this.gestureStartedInNoFlipZone) return;
+		if (this.navigationInputGestureRejected || this.gestureStartedInNoFlipZone) return;
 		// Reject pan events that belong to a touch gesture locked to the
 		// non-flip axis (scrolling, not flipping).
 		const scrollLocked = this.isVertical
@@ -2085,6 +2106,7 @@ class FlipBook {
 	}
 
 	private onDragEnd(event: HammerInput, cancelled = false) {
+		this.navigationInputGestureRejected = false;
 		this.flushPendingManualPose();
 		this.gestureStartedInNoFlipZone = undefined;
 		this.turnZoneGesture = undefined;
