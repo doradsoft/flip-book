@@ -134,11 +134,15 @@ jobs:
           retention-days: 7
 
   swift-gestures:
-    name: Swift scroll gestures (iPhone Duo and iPad)
+    name: Swift scroll gestures (${{ matrix.family }})
     needs: changes
     if: needs.changes.outputs.swift == 'true'
     runs-on: xcode-27
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [iPhone Duo, iPad]
     permissions:
       contents: read
     steps:
@@ -148,21 +152,23 @@ jobs:
       - name: Exercise real swipes in Hebrew and English on iOS 27.2
         env:
           DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+          FAMILY: ${{ matrix.family }}
         run: |
           xcodebuild -version
-          python3 - <<'PY'
-          import json, subprocess
+          udid="$(python3 - <<'PY'
+          import json, os, subprocess
           devices = json.loads(subprocess.check_output(
               ["xcrun", "simctl", "list", "devices", "available", "-j"]))["devices"]
-          models = [device for key, group in devices.items()
-                    if key.endswith(".iOS-27-2") or ".iOS-27-2-" in key for device in group]
-          for family in ("iPhone Duo", "iPad"):
-              match = next((d for d in models if d["name"].startswith(family)), None)
-              if not match:
-                  raise SystemExit(f"Missing {family} simulator on iOS 27.2")
-              print(f"Testing gestures on {match['name']}", flush=True)
-              subprocess.run(["bash", "swift/UITests/run.sh", match["udid"]], check=True)
+          family = os.environ["FAMILY"]
+          matches = [d for key, group in devices.items()
+                     if key.endswith(".iOS-27-2") or ".iOS-27-2-" in key
+                     for d in group if d["name"].startswith(family)]
+          if not matches:
+              raise SystemExit(f"Missing {family} simulator on iOS 27.2")
+          print(matches[0]["udid"])
           PY
+          )"
+          bash swift/UITests/run.sh "$udid"
 
   swift-coverage:
     name: Swift coverage

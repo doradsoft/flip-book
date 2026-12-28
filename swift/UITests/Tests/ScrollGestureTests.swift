@@ -3,6 +3,9 @@ import XCTest
 final class ScrollGestureTests: XCTestCase {
     private enum Direction { case left, right }
 
+    // A cold simulator can take several seconds to fetch a single accessibility snapshot.
+    private let snapshotTimeout: TimeInterval = 30
+
     @MainActor
     private func launch(calendar: Bool = false, english: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
@@ -14,14 +17,14 @@ final class ScrollGestureTests: XCTestCase {
         if english { app.launchArguments.append("--english") }
         if calendar { app.launchArguments.append("--calendar") }
         app.launch()
-        XCTAssertTrue(app.staticTexts["position"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["position"].waitForExistence(timeout: snapshotTimeout))
         return app
     }
 
     @MainActor
     private func reader(in app: XCUIApplication) -> XCUIElement {
         let reader = app.descendants(matching: .any).matching(identifier: "reader").firstMatch
-        XCTAssertTrue(reader.waitForExistence(timeout: 5))
+        XCTAssertTrue(reader.waitForExistence(timeout: snapshotTimeout))
         return reader
     }
 
@@ -41,7 +44,7 @@ final class ScrollGestureTests: XCTestCase {
         let expected = "Selection \(page), turns \(turns)"
         let predicate = NSPredicate(format: "label == %@", expected)
         let change = XCTNSPredicateExpectation(predicate: predicate, object: position)
-        let result = XCTWaiter.wait(for: [change], timeout: 5)
+        let result = XCTWaiter.wait(for: [change], timeout: snapshotTimeout)
         XCTAssertEqual(result, .completed, "Expected \(expected), saw \(position.label)", line: line)
     }
 

@@ -2,7 +2,7 @@ name: FlipBookGestures
 options:
   developmentLanguage: he
   deploymentTarget:
-    iOS: "15.0"
+    iOS: "17.0"
 packages:
   FlipBook:
     path: "${FLIPBOOK_ROOT}"
