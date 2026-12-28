@@ -34,16 +34,19 @@ private interface PageNavigation {
 class FlipBook private constructor(
     context: Context,
     val pageRange: IntRange,
-    val direction: ReadingDirection,
+    order: PageOrder,
     private val pages: AttachedPages,
 ) : ViewGroup(context), PageNavigation by pages {
+
+    /** Layout and arrow-key direction, including for [rightBound] books. */
+    val direction: ReadingDirection = order.direction
 
     /** Create a book over the given inclusive logical range. */
     constructor(
         context: Context,
         pageRange: IntRange,
         direction: ReadingDirection = ReadingDirection.LEFT_TO_RIGHT,
-    ) : this(context, pageRange, direction, AttachedPages())
+    ) : this(context, pageRange, PageOrder(direction), AttachedPages())
 
     /** A single-page book for layout previews. Supply a range or count for a multipage reader. */
     constructor(context: Context) : this(context, pageCount = 1)
@@ -65,7 +68,7 @@ class FlipBook private constructor(
     }
 
     private val configuration = ViewConfiguration.get(context)
-    private val turns = PageTurns(pageRange, direction, configuration.scaledMinimumFlingVelocity)
+    private val turns = PageTurns(pageRange, order, configuration.scaledMinimumFlingVelocity)
     private val touch = TouchSession()
     private val motion = PageMotion()
 
@@ -356,8 +359,14 @@ class FlipBook private constructor(
         }
     }
 
-    private companion object {
-        const val VELOCITY_UNITS_PER_SECOND = 1_000
+    companion object {
+        // Keep the static field emitted for Java clients in 0.1.2.
+        internal const val VELOCITY_UNITS_PER_SECOND = 1_000
+
+        /** An RTL book bound on the right. Drag right or press Left to bring the next page in from the left. */
+        @JvmStatic
+        fun rightBound(context: Context, pageRange: IntRange): FlipBook =
+            FlipBook(context, pageRange, PageOrder.RIGHT_BOUND, AttachedPages())
     }
 }
 
