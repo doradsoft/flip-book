@@ -96,12 +96,12 @@ Readers can drag with a mouse or swipe on a touch screen. The web core uses drag
 
 ## SwiftUI
 
-In Xcode, add `https://github.com/doradsoft/flip-book.git` as a package dependency. Choose **Commit**, paste the revision for [`swift-v0.1.0`](https://github.com/doradsoft/flip-book/tree/swift-v0.1.0) and link `FlipBook`. The plain `v*` release tags belong to the web packages.
+In Xcode, add `https://github.com/doradsoft/flip-book.git` as a package dependency. Choose **Commit**, paste the [Swift package revision](https://github.com/doradsoft/flip-book/commit/0c63d4c8d41abfe7bcdf0c1a86d59ab674272975) below and link `FlipBook`. The plain `v*` release tags belong to the web packages.
 
 ```swift
 // Package.swift dependency
 .package(url: "https://github.com/doradsoft/flip-book.git",
-         revision: "10c59fb4b0f849ea2987c57c2d15591a8a57cdaf")
+         revision: "0c63d4c8d41abfe7bcdf0c1a86d59ab674272975")
 ```
 
 ```swift
@@ -126,6 +126,8 @@ struct Book: View {
 ```
 
 `FlipBookReader` wraps `UIPageViewController`. It handles physical page ordering, cancelled gestures and the switch from a page curl to scrolling when Reduce Motion is enabled. The host decides when a spread fits. Use `FlipBookTurnController` to drive turns from your own controls.
+
+For a Hebrew scrolling reader, use `FlipBookConfiguration(transitionStyle: .scroll, layoutDirection: .rightToLeft)`. Keep pages in reading order. Drag right to advance and left to go back. A cancelled drag leaves the selection unchanged.
 
 ## Kotlin
 
