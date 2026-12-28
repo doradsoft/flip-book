@@ -47,3 +47,7 @@ flags:
     carryforward: true
     paths:
       - swift/Sources/
+  kotlin:
+    carryforward: true
+    paths:
+      - kotlin/src/main/kotlin/

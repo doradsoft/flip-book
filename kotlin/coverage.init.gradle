@@ -1,0 +1,6 @@
+// Enable coverage for the local JVM tests without instrumenting published builds.
+beforeProject { project ->
+    project.pluginManager.withPlugin("com.android.library") {
+        project.android.buildTypes.debug.enableUnitTestCoverage = true
+    }
+}
