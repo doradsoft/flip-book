@@ -1,5 +1,7 @@
 import { expect, test } from "./fixtures/coverage-test";
 
+type DomElement = HTMLElement;
+
 for (const direction of ["ltr", "rtl"] as const) {
 	test(`${direction}: retained chapters preserve geometry and stay inaccessible until revealed`, async ({
 		page,
@@ -18,8 +20,8 @@ for (const direction of ["ltr", "rtl"] as const) {
 			for (let index = 0; index < 40; index++) {
 				const surface = document.createElement("div");
 				surface.className = "page";
-				const scrollportHtmlElement = document.createElement("div");
-				scrollportHtmlElement.className = "flipbook-page-scrollport";
+				const scrollportElement = document.createElement("div");
+				scrollportElement.className = "flipbook-page-scrollport";
 				const content = document.createElement("div");
 				content.className = "flipbook-page-content";
 				const button = document.createElement("button");
@@ -30,8 +32,8 @@ for (const direction of ["ltr", "rtl"] as const) {
 					paragraph.textContent = "Original chapter text keeps its spacing and width.";
 					content.append(paragraph);
 				}
-				scrollportHtmlElement.append(content);
-				surface.append(scrollportHtmlElement);
+				scrollportElement.append(content);
+				surface.append(scrollportElement);
 				host.append(surface);
 			}
 			document.body.append(host);
@@ -50,7 +52,7 @@ for (const direction of ["ltr", "rtl"] as const) {
 		const host = page.locator("#retained-book");
 		const dormant = host.locator('[data-page-index="18"] > .flipbook-page-scrollport');
 		expect(
-			await dormant.evaluate((element) => (element as HTMLElement).style.contentVisibility),
+			await dormant.evaluate((element) => (element as DomElement).style.contentVisibility),
 		).toBe("visible");
 		await expect(dormant).toHaveAttribute("inert", "");
 		await expect(dormant).toHaveAttribute("aria-hidden", "true");
@@ -68,7 +70,7 @@ for (const direction of ["ltr", "rtl"] as const) {
 		// This chapter remains inside React's mount window after the turn.
 		const mountedPort = host.locator('[data-page-index="10"] > .flipbook-page-scrollport');
 		expect(
-			await mountedPort.evaluate((element) => (element as HTMLElement).style.contentVisibility),
+			await mountedPort.evaluate((element) => (element as DomElement).style.contentVisibility),
 		).toBe("visible");
 		await expect(mountedPort).toHaveAttribute("inert", "");
 		await expect(mountedPort).toHaveAttribute("aria-hidden", "true");
@@ -86,7 +88,7 @@ for (const direction of ["ltr", "rtl"] as const) {
 		});
 		await page.evaluate(() => Reflect.get(window, "__retainedBook").jumpToPage(35));
 		expect(
-			await retiredPort.evaluate((element) => (element as HTMLElement).style.contentVisibility),
+			await retiredPort.evaluate((element) => (element as DomElement).style.contentVisibility),
 		).toBe("hidden");
 		await page.evaluate(() => Reflect.get(window, "__retainedBook").jumpToPage(13));
 		expect(await retiredPort.evaluate((element) => element.scrollTop)).toBe(120);
@@ -99,15 +101,15 @@ for (const direction of ["ltr", "rtl"] as const) {
 		expect(await original.boundingBox()).toEqual(before);
 		const preparedDuringAnimation = await page.evaluate(async () => {
 			const book = Reflect.get(window, "__retainedBook");
-			const scrollportHtmlElement = document.querySelector(
+			const scrollportElement = document.querySelector(
 				'#retained-book [data-page-index="18"] > .flipbook-page-scrollport',
-			) as HTMLElement;
+			) as DomElement;
 			const animation: Promise<unknown> = book.flipNext();
 			book.refreshPageContent([18]);
-			const startedHidden = scrollportHtmlElement.style.contentVisibility === "hidden";
+			const startedHidden = scrollportElement.style.contentVisibility === "hidden";
 			const visibleDuringFlip = await new Promise<boolean>((resolve) => {
 				const check = () => {
-					if (scrollportHtmlElement.style.contentVisibility === "visible") {
+					if (scrollportElement.style.contentVisibility === "visible") {
 						resolve(document.querySelector(".page--flipping") !== null);
 						return;
 					}
