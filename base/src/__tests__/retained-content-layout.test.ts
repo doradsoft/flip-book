@@ -17,6 +17,8 @@ describe("retained content layout", () => {
 	let book: FlipBook | undefined;
 	let callbacks: Map<number, FrameRequestCallback>;
 	let nextFrame: number;
+	let idleCallbacks: Map<number, IdleRequestCallback>;
+	let nextIdle: number;
 
 	beforeEach(() => {
 		({ container, pages } = createMockContainer(24));
@@ -26,6 +28,8 @@ describe("retained content layout", () => {
 		}
 		callbacks = new Map();
 		nextFrame = 0;
+		idleCallbacks = new Map();
+		nextIdle = 0;
 		vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
 			callbacks.set(++nextFrame, callback);
 			return nextFrame;
@@ -33,6 +37,8 @@ describe("retained content layout", () => {
 		vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
 			callbacks.delete(id);
 		});
+		vi.stubGlobal("requestIdleCallback", undefined);
+		vi.stubGlobal("cancelIdleCallback", undefined);
 	});
 
 	afterEach(() => {
@@ -57,7 +63,9 @@ describe("retained content layout", () => {
 	}
 
 	function port(index: number) {
-		return pages[index].firstElementChild as HTMLElement;
+		const element = pages.at(index)?.firstElementChild;
+		if (!(element instanceof HTMLElement)) throw new Error("missing scrollport");
+		return element;
 	}
 
 	function frame() {
@@ -69,6 +77,39 @@ describe("retained content layout", () => {
 	function finishPreparation() {
 		for (let index = 0; callbacks.size && index < pages.length; index++) frame();
 		expect(callbacks.size).toBe(0);
+	}
+
+	function useIdlePreparation() {
+		vi.stubGlobal("requestIdleCallback", function (this: unknown, callback: IdleRequestCallback) {
+			expect(this).toBe(window);
+			idleCallbacks.set(++nextIdle, callback);
+			return nextIdle;
+		});
+		vi.stubGlobal("cancelIdleCallback", function (this: unknown, handle: number) {
+			expect(this).toBe(window);
+			idleCallbacks.delete(handle);
+		});
+	}
+
+	function idle() {
+		const current = Array.from(idleCallbacks.values());
+		idleCallbacks.clear();
+		for (const callback of current) {
+			callback({ didTimeout: false, timeRemaining: () => 10 });
+		}
+	}
+
+	function finishIdlePreparation() {
+		for (
+			let index = 0;
+			(callbacks.size || idleCallbacks.size) && index < pages.length * 2;
+			index++
+		) {
+			if (callbacks.size) frame();
+			if (idleCallbacks.size) idle();
+		}
+		expect(callbacks.size).toBe(0);
+		expect(idleCallbacks.size).toBe(0);
 	}
 
 	it("retains nearby text layout without exposing covered content to input or accessibility", () => {
@@ -183,7 +224,7 @@ describe("retained content layout", () => {
 	});
 
 	it.each(["flipNext", "flipPrev"] as const)(
-		"keeps optional chapter layout out of an active %s animation and resumes afterwards",
+		"keeps optional chapter layout out of an active %s animation without native idle scheduling",
 		async (method) => {
 			const reader = open();
 			reader.refreshPageContent([18]);
@@ -214,7 +255,7 @@ describe("retained content layout", () => {
 		},
 	);
 
-	it("resumes optional layout only after the last overlapping turn ends", async () => {
+	it("resumes frame-scheduled optional layout only after the last overlapping turn ends", async () => {
 		const reader = open();
 		const finish: (() => void)[] = [];
 		for (const index of [7, 8]) {
@@ -242,7 +283,7 @@ describe("retained content layout", () => {
 		expect(port(20).style.contentVisibility).toBe("visible");
 	});
 
-	it("keeps background layout paused through a drag's release animation", async () => {
+	it("keeps frame-scheduled background layout paused through a drag's release animation", async () => {
 		const reader = open();
 		const engine = getFlipBookInternals(reader);
 		engine.onDragStart({ center: { x: 700 } });
@@ -265,6 +306,234 @@ describe("retained content layout", () => {
 		}
 		finishPreparation();
 		expect(port(18).style.contentVisibility).toBe("visible");
+	});
+
+	it("prepares at most one covered page per native idle period without input", () => {
+		useIdlePreparation();
+		const reader = open();
+		reader.refreshPageContent([16, 18]);
+		expect(idleCallbacks.size).toBe(0);
+		frame();
+		for (const index of [16, 18]) expect(port(index).style.contentVisibility).toBe("hidden");
+		expect(idleCallbacks.size).toBe(1);
+		idle();
+		expect(port(16).style.contentVisibility).toBe("visible");
+		expect(port(18).style.contentVisibility).toBe("hidden");
+		expect(idleCallbacks.size).toBe(1);
+		idle();
+		for (const index of [16, 18]) expect(port(index).style.contentVisibility).toBe("visible");
+		expect(idleCallbacks.size).toBe(0);
+	});
+
+	it("cancels native idle preparation before held input and resumes after release", () => {
+		useIdlePreparation();
+		const reader = open();
+		reader.refreshPageContent([16, 18]);
+		frame();
+		const stale = Array.from(idleCallbacks.values());
+		expect(stale).toHaveLength(1);
+		container.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+		expect(idleCallbacks.size).toBe(0);
+		for (const callback of stale) callback({ didTimeout: false, timeRemaining: () => 10 });
+		for (let index = 0; index < 4; index++) {
+			frame();
+			idle();
+		}
+		for (const index of [16, 18]) expect(port(index).style.contentVisibility).toBe("hidden");
+		document.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
+		frame();
+		for (const index of [16, 18]) expect(port(index).style.contentVisibility).toBe("hidden");
+		idle();
+		expect(port(16).style.contentVisibility).toBe("visible");
+		expect(port(18).style.contentVisibility).toBe("hidden");
+		finishIdlePreparation();
+		for (const index of [16, 18]) expect(port(index).style.contentVisibility).toBe("visible");
+	});
+
+	it("reverts an uncommitted native idle write when input arrives", () => {
+		useIdlePreparation();
+		const reader = open();
+		reader.refreshPageContent([16]);
+		frame();
+		idle();
+		expect(port(16).style.contentVisibility).toBe("visible");
+		expect(callbacks.size).toBe(1);
+		const preparedContent = (
+			reader as unknown as { preparedContent: { has(element: object): boolean } }
+		).preparedContent;
+		expect(preparedContent.has(port(16))).toBe(true);
+		container.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+		expect(port(16).style.contentVisibility).toBe("hidden");
+		expect(preparedContent.has(port(16))).toBe(false);
+		expect(callbacks.size).toBe(0);
+		for (let index = 0; index < 3; index++) {
+			frame();
+			idle();
+			expect(port(16).style.contentVisibility).toBe("hidden");
+		}
+		document.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
+		frame();
+		expect(port(16).style.contentVisibility).toBe("hidden");
+		idle();
+		expect(port(16).style.contentVisibility).toBe("visible");
+	});
+
+	it("reverts the final uncommitted native idle write when input arrives", () => {
+		useIdlePreparation();
+		const reader = open();
+		finishIdlePreparation();
+		reader.refreshPageContent([16]);
+		frame();
+		idle();
+		expect(port(16).style.contentVisibility).toBe("visible");
+		container.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+		expect(port(16).style.contentVisibility).toBe("hidden");
+		document.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
+		frame();
+		expect(port(16).style.contentVisibility).toBe("hidden");
+		idle();
+		expect(port(16).style.contentVisibility).toBe("visible");
+	});
+
+	it.each(["wheel", "touchmove"] as const)(
+		"reverts an uncommitted native idle write when %s scroll input arrives",
+		(type) => {
+			useIdlePreparation();
+			const reader = open();
+			reader.refreshPageContent([16]);
+			frame();
+			idle();
+			expect(port(16).style.contentVisibility).toBe("visible");
+			const input =
+				type === "touchmove"
+					? new TouchEvent(type, {
+							bubbles: true,
+							cancelable: true,
+							touches: [new Touch({ identifier: 1, target: container, pageX: 0, pageY: 10 })],
+						})
+					: new WheelEvent(type, { bubbles: true, cancelable: true });
+			container.dispatchEvent(input);
+			expect(input.defaultPrevented).toBe(false);
+			expect(port(16).style.contentVisibility).toBe("hidden");
+			frame();
+			expect(port(16).style.contentVisibility).toBe("hidden");
+			idle();
+			expect(port(16).style.contentVisibility).toBe("visible");
+		},
+	);
+
+	it("reverts an uncommitted native idle write when retained layout is disabled", () => {
+		useIdlePreparation();
+		book = new FlipBook({
+			pagesCount: pages.length,
+			initialTurnedLeaves: [0, 1, 2, 3, 4, 5, 6],
+			leavesBuffer: 1,
+			keepPageContentLayout: false,
+			coverPageIndices: "auto",
+			enableHistory: false,
+		});
+		book.render(container);
+		book.jumpToPage(17);
+		frame();
+		expect(idleCallbacks.size).toBe(1);
+		idle();
+		expect(port(19).style.contentVisibility).toBe("visible");
+		expect(port(20).style.contentVisibility).toBe("hidden");
+		container.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+		expect(port(19).style.contentVisibility).toBe("hidden");
+		expect(idleCallbacks.size).toBe(0);
+		document.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
+		frame();
+		expect(port(19).style.contentVisibility).toBe("hidden");
+		idle();
+		expect(port(19).style.contentVisibility).toBe("visible");
+	});
+
+	it("does not revert native idle preparation after its first rendering frame", () => {
+		useIdlePreparation();
+		const reader = open();
+		reader.refreshPageContent([16]);
+		frame();
+		idle();
+		expect(port(16).style.contentVisibility).toBe("visible");
+		frame();
+		expect(callbacks.size).toBe(0);
+		container.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+		expect(port(16).style.contentVisibility).toBe("visible");
+	});
+
+	it("does not retract uncommitted layout that navigation has made required", () => {
+		useIdlePreparation();
+		const reader = open();
+		reader.refreshPageContent([16]);
+		frame();
+		idle();
+		expect(port(16).style.contentVisibility).toBe("visible");
+		reader.jumpToPage(15);
+		container.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+		expect(port(16).style.contentVisibility).toBe("visible");
+	});
+
+	it("uses native idle periods during a non-input programmatic animation", async () => {
+		useIdlePreparation();
+		const reader = open();
+		const engine = getFlipBookInternals(reader);
+		const leaf = engine.leaves[7];
+		let finish!: () => void;
+		vi.spyOn(leaf, "flipToPosition").mockImplementation(
+			() =>
+				new Promise<void>((resolve) => {
+					finish = resolve;
+				}),
+		);
+		const turning = reader.flipNext();
+		reader.refreshPageContent([18]);
+		expect(engine.activeFlips.size).toBe(1);
+		frame();
+		expect(idleCallbacks.size).toBe(1);
+		idle();
+		expect(engine.activeFlips.size).toBe(1);
+		expect(port(18).style.contentVisibility).toBe("visible");
+		finish();
+		await turning;
+		expect(port(18).style.contentVisibility).toBe("visible");
+	});
+
+	it("holds native idle preparation for a manual drag and uses its release animation", async () => {
+		useIdlePreparation();
+		const reader = open();
+		const engine = getFlipBookInternals(reader);
+		engine.onDragStart({ center: { x: 700 } });
+		engine.onDragUpdate({ center: { x: 600 } });
+		reader.refreshPageContent([18]);
+		frame();
+		idle();
+		expect(idleCallbacks.size).toBe(0);
+		expect(port(18).style.contentVisibility).toBe("hidden");
+		let finish!: () => void;
+		const animation = new Promise<void>((resolve) => {
+			finish = resolve;
+		});
+		vi.spyOn(engine.leaves[7], "flipToPosition").mockReturnValue(animation);
+		engine.onDragEnd({ center: { x: 600 }, velocityX: -1 });
+		frame();
+		expect(idleCallbacks.size).toBe(1);
+		idle();
+		expect(engine.activeFlips.size).toBe(1);
+		expect(port(18).style.contentVisibility).toBe("visible");
+		finish();
+		await animation;
+	});
+
+	it("does not use an idle callback without its cancellation counterpart", () => {
+		const requestIdle = vi.fn(() => 1);
+		vi.stubGlobal("requestIdleCallback", requestIdle);
+		const reader = open();
+		reader.refreshPageContent([16]);
+		frame();
+		frame();
+		expect(requestIdle).not.toHaveBeenCalled();
+		expect(port(16).style.contentVisibility).toBe("visible");
 	});
 
 	it("restores consumer accessibility and opacity values on promotion and teardown", () => {

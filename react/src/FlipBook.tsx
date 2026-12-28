@@ -71,6 +71,25 @@ function addInflightPageIndices(
 	}
 }
 
+/** Native idle scheduling is input-aware; partial implementations fall back to frames. */
+function idlePageMountScheduler():
+	| {
+			request: (callback: IdleRequestCallback) => number;
+			cancel: (handle: number) => void;
+	  }
+	| undefined {
+	if (
+		typeof window === "undefined" ||
+		typeof window.requestIdleCallback !== "function" ||
+		typeof window.cancelIdleCallback !== "function"
+	)
+		return undefined;
+	return {
+		request: window.requestIdleCallback.bind(window),
+		cancel: window.cancelIdleCallback.bind(window),
+	};
+}
+
 /** Bookmark updates must not reconcile the surrounding scripture/page tree. */
 const BookmarkPortals = memo(function BookmarkPortals({
 	bookmarkProvider,
@@ -480,7 +499,7 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 		const mountedPageIndicesRef = useRef<ReadonlySet<number> | undefined>(undefined);
 		const materializingPageRef = useRef<number | undefined>(undefined);
 		const retiringPageRef = useRef<number | undefined>(undefined);
-		const pageMountFrameRef = useRef<number | undefined>(undefined);
+		const cancelPageMountScheduleRef = useRef<(() => void) | undefined>(undefined);
 		const resumePageMountRef = useRef<(() => void) | undefined>(undefined);
 		const releasePageMountRef = useRef<(() => void) | undefined>(undefined);
 		const bufferTargetRef = useRef(currentPageIndex);
@@ -530,11 +549,16 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 				});
 			}, BUFFER_DEBOUNCE_MS);
 		};
+		const cancelScheduledPageMount = useCallback(() => {
+			const cancel = cancelPageMountScheduleRef.current;
+			cancelPageMountScheduleRef.current = undefined;
+			cancel?.();
+		}, []);
 		const cancelQueuedPageMount = useCallback(() => {
 			if (materializingPageRef.current === undefined && retiringPageRef.current === undefined)
 				return;
-			// Cancelling a frame cannot cancel a transition that frame already queued.
-			// Invalidate its optional work before the new interaction can commit it.
+			// Cancelling a scheduled callback cannot cancel a transition it already
+			// queued. Invalidate its optional work before the new interaction can commit it.
 			materializingPageRef.current = undefined;
 			retiringPageRef.current = undefined;
 			const release = releasePageMountRef.current;
@@ -546,15 +570,12 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 			if (leavesBuffer == null) return;
 			pointerHeldRef.current = true;
 			cancelQueuedPageMount();
-			if (pageMountFrameRef.current !== undefined) {
-				cancelAnimationFrame(pageMountFrameRef.current);
-				pageMountFrameRef.current = undefined;
-			}
+			cancelScheduledPageMount();
 			if (pageChangedTimerRef.current != null) {
 				clearTimeout(pageChangedTimerRef.current);
 				pageChangedTimerRef.current = null;
 			}
-		}, [leavesBuffer, cancelQueuedPageMount]);
+		}, [leavesBuffer, cancelQueuedPageMount, cancelScheduledPageMount]);
 		const retainFlippingLeaf = (flippingLeaf: number) => {
 			if (leavesBuffer == null) return;
 			if (pageChangedTimerRef.current != null) {
@@ -648,13 +669,12 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 			if (leavesBuffer == null) return;
 			if (active) {
 				activeLeavesRef.current.add(index);
-				cancelQueuedPageMount();
-				if (pageMountFrameRef.current !== undefined) {
-					cancelAnimationFrame(pageMountFrameRef.current);
-					pageMountFrameRef.current = undefined;
+				if (!idlePageMountScheduler()) {
+					cancelQueuedPageMount();
+					cancelScheduledPageMount();
 				}
-				// A drag starts before its release animation. Hold buffer work for
-				// that entire interval, without reconciling already mounted pages.
+				// Native idle callbacks already know whether input is pending. The
+				// frame fallback keeps the conservative hold for every animation.
 				retainFlippingLeaf(index);
 			} else {
 				activeLeavesRef.current.delete(index);
@@ -913,10 +933,11 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 			const retire = Array.from(mountedPageIndices).find((index) => !desiredPageIndices.has(index));
 			if (next === undefined && retire === undefined) return;
 			let disposed = false;
+			const idleScheduler = idlePageMountScheduler();
+			const inputActive = () =>
+				pointerHeldRef.current || (!idleScheduler && activeLeavesRef.current.size > 0);
 			const materialize = () => {
-				if (disposed) return;
-				pageMountFrameRef.current = undefined;
-				if (pointerHeldRef.current || activeLeavesRef.current.size > 0) return;
+				if (disposed || inputActive()) return;
 				const release = flipBook.holdPreparedPageContent();
 				if (!release) {
 					waitForPreparation();
@@ -930,21 +951,39 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 				startTransition(() => setInflightVersion((v) => v + 1));
 			};
 			const resume = () => {
-				if (
-					disposed ||
-					pointerHeldRef.current ||
-					activeLeavesRef.current.size > 0 ||
-					pageMountFrameRef.current !== undefined
-				)
-					return;
-				// A fresh barrier after input release lets the paper pose paint before
-				// covered mounting or retirement invalidates a chapter tree. Release
-				// animations and toolbar turns keep the same hold until they settle.
-				pageMountFrameRef.current = requestAnimationFrame(() => {
-					if (disposed) return;
-					pageMountFrameRef.current = undefined;
-					if (pointerHeldRef.current || activeLeavesRef.current.size > 0) return;
-					pageMountFrameRef.current = requestAnimationFrame(materialize);
+				if (disposed || inputActive() || cancelPageMountScheduleRef.current) return;
+				let cancelled = false;
+				let frameId: number | undefined;
+				let idleId: number | undefined;
+				const cancelSchedule = () => {
+					cancelled = true;
+					if (frameId !== undefined) cancelAnimationFrame(frameId);
+					if (idleId !== undefined) idleScheduler?.cancel(idleId);
+					frameId = undefined;
+					idleId = undefined;
+					if (cancelPageMountScheduleRef.current === cancelSchedule)
+						cancelPageMountScheduleRef.current = undefined;
+				};
+				const runMaterialize = () => {
+					frameId = undefined;
+					idleId = undefined;
+					if (cancelled) return;
+					if (cancelPageMountScheduleRef.current === cancelSchedule)
+						cancelPageMountScheduleRef.current = undefined;
+					materialize();
+				};
+				cancelPageMountScheduleRef.current = cancelSchedule;
+				// Let the critical paper pose paint first. Native idle callbacks can
+				// then use genuine slack during release/programmatic animation;
+				// without them the frame fallback keeps the conservative animation hold.
+				frameId = requestAnimationFrame(() => {
+					frameId = undefined;
+					if (cancelled || disposed || inputActive()) {
+						cancelSchedule();
+						return;
+					}
+					if (idleScheduler) idleId = idleScheduler.request(runMaterialize);
+					else frameId = requestAnimationFrame(runMaterialize);
 				});
 			};
 			let cancelPrepared: (() => void) | undefined;
@@ -959,10 +998,7 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 				cancelPrepared?.();
 				if (resumePageMountRef.current === waitForPreparation)
 					resumePageMountRef.current = undefined;
-				if (pageMountFrameRef.current !== undefined) {
-					cancelAnimationFrame(pageMountFrameRef.current);
-					pageMountFrameRef.current = undefined;
-				}
+				cancelScheduledPageMount();
 			};
 		});
 		usePageMountEffect(() => {
