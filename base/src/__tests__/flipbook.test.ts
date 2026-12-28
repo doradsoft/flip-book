@@ -1411,6 +1411,36 @@ describe("FlipBook", () => {
 			}
 		});
 
+		it("resets an interrupted manual gesture when re-rendering", () => {
+			createPages(6);
+			const flipBook = new FlipBook({
+				pagesCount: 6,
+				initialTurnedLeaves: [0],
+				enableHistory: false,
+			});
+			try {
+				flipBook.render(container);
+				const event = {
+					...createDragEvent("start", { x: 600, y: 200 }),
+					deltaX: -100,
+					deltaY: 0,
+					pointerType: "mouse",
+				};
+				getFlipBookInternals(flipBook).onDragStart(event);
+				expect(getFlipBookInternals(flipBook).activeFlips.size).toBe(1);
+				expect(getFlipBookInternals(flipBook).isDragging).toBe(true);
+
+				flipBook.render(container);
+
+				expect(getFlipBookInternals(flipBook).activeFlips.size).toBe(0);
+				expect(getFlipBookInternals(flipBook).isDragging).toBe(false);
+				getFlipBookInternals(flipBook).onDragStart(event);
+				expect(getFlipBookInternals(flipBook).activeFlips.size).toBe(1);
+			} finally {
+				flipBook.destroy();
+			}
+		});
+
 		it("does not consult the navigation input gate for vertically locked touch scrolling", () => {
 			const pages = createPages(6);
 			const canStartNavigationInput = vi.fn(() => false);
