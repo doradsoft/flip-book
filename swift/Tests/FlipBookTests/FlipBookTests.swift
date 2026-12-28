@@ -206,15 +206,13 @@ final class FlipBookTests: XCTestCase {
     func testProgrammaticDirectionMatchesPhysicalScrollAndLogicalCurlOrder() {
         for style in [FlipBookTransitionStyle.scroll, .pageCurl] {
             for direction in [FlipBookLayoutDirection.rightToLeft, .leftToRight] {
-                let after = FlipBookNavigationPolicy.uiKitDataSourceLogicalDelta(
-                    edge: .after, transitionStyle: style, layoutDirection: direction
-                )
+                let nextIsOnLeft = style == .scroll && direction == .rightToLeft
                 for delta in [-1, 1] {
                     XCTAssertEqual(
                         FlipBookNavigationPolicy.programmaticDirectionIsForward(
                             from: 1, to: 1 + delta, transitionStyle: style, layoutDirection: direction
                         ),
-                        delta == after
+                        nextIsOnLeft ? delta < 0 : delta > 0
                     )
                 }
             }

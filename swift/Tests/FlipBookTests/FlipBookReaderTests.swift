@@ -78,6 +78,31 @@ final class FlipBookReaderTests: XCTestCase {
     }
 
     @MainActor
+    func testHebrewScrollUsesPhysicalEdgesWithoutMirroringTheNextPageTwice() throws {
+        let coordinator = FlipBookReaderCoordinator<Int, Text>()
+        let container = FlipBookContainerViewController()
+        let reader = FlipBookReader(
+            pages: [10, 20].map { FlipBookPageDescriptor(id: $0, hasCompanion: false) },
+            selection: .constant(10),
+            configuration: FlipBookConfiguration(transitionStyle: .scroll, layoutDirection: .rightToLeft),
+            content: { id, _ in Text(String(id)) }
+        )
+        coordinator.configure(container: container, parent: reader)
+
+        let controller = try XCTUnwrap(container.children.first as? UIPageViewController)
+        let first = try XCTUnwrap(controller.viewControllers?.first)
+        XCTAssertEqual(controller.view.semanticContentAttribute, .forceLeftToRight)
+        XCTAssertNil(coordinator.pageViewController(controller, viewControllerAfter: first))
+        let next = try XCTUnwrap(
+            coordinator.pageViewController(controller, viewControllerBefore: first) as? FlipBookHostingController
+        )
+        XCTAssertEqual(next.pageID, AnyHashable(20))
+        XCTAssertNil(coordinator.pageViewController(controller, viewControllerBefore: next))
+        let previous = coordinator.pageViewController(controller, viewControllerAfter: next)
+        XCTAssertEqual((previous as? FlipBookHostingController)?.pageID, AnyHashable(10))
+    }
+
+    @MainActor
     func testInterruptedGestureCannotFinishAnotherTurnOrChangeSelection() async throws {
         let container = FlipBookContainerViewController()
         let coordinator = FlipBookReaderCoordinator<Int, Text>()
@@ -106,6 +131,7 @@ final class FlipBookReaderTests: XCTestCase {
         }
         coordinator.configure(container: container, parent: reader(false))
         let old = try XCTUnwrap(container.children.first as? UIPageViewController)
+        XCTAssertEqual(old.view.semanticContentAttribute, .forceRightToLeft)
         let source = try XCTUnwrap(old.viewControllers?.first)
         let next = try XCTUnwrap(coordinator.pageViewController(old, viewControllerAfter: source))
         coordinator.pageViewController(old, willTransitionTo: [next])
@@ -136,6 +162,7 @@ final class FlipBookReaderTests: XCTestCase {
         XCTAssertNil(old.delegate)
         XCTAssertNil(old.dataSource)
         XCTAssertEqual(current.transitionStyle, .scroll)
+        XCTAssertEqual(current.view.semanticContentAttribute, .forceLeftToRight)
         XCTAssertFalse(current.isDoubleSided)
         XCTAssertEqual(container.view.accessibilityIdentifier, "Scroll")
         XCTAssertEqual(current.view.accessibilityIdentifier, "Scroll")
@@ -147,16 +174,16 @@ final class FlipBookReaderTests: XCTestCase {
         let container = FlipBookContainerViewController()
         let coordinator = FlipBookReaderCoordinator<Int, Text>()
         let commands = FlipBookTurnController()
-        let completed = expectation(description: "Reduced-motion page turn")
+        var completed = expectation(description: "Forward to second page")
         var selected = 10
         let reader = FlipBookReader(
-            pages: [10, 20].map { FlipBookPageDescriptor(id: $0) },
+            pages: [10, 20, 50].map { FlipBookPageDescriptor(id: $0) },
             selection: Binding(get: { selected }, set: { selected = $0 }),
             configuration: .hebrew(usesSpread: true, reduceMotion: true),
             turnController: commands,
             callbacks: FlipBookCallbacks(
                 onTurnCompleted: { event in
-                    XCTAssertEqual(event.pageID, AnyHashable(20))
+                    XCTAssertEqual(event.pageID, AnyHashable(selected))
                     XCTAssertFalse(event.animated)
                     XCTAssertFalse(event.interactive)
                     completed.fulfill()
@@ -168,6 +195,14 @@ final class FlipBookReaderTests: XCTestCase {
         commands.turnForward()
         await fulfillment(of: [completed], timeout: 2)
         XCTAssertEqual(selected, 20)
+        completed = expectation(description: "Back to first page")
+        commands.turnBackward()
+        await fulfillment(of: [completed], timeout: 2)
+        XCTAssertEqual(selected, 10)
+        completed = expectation(description: "Jump to stable ID")
+        commands.turnToPage(id: 50)
+        await fulfillment(of: [completed], timeout: 2)
+        XCTAssertEqual(selected, 50)
         let controller = try XCTUnwrap(container.children.first as? UIPageViewController)
         XCTAssertEqual(controller.viewControllers?.count, 1)
         XCTAssertTrue(controller.view.isUserInteractionEnabled)

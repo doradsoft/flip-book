@@ -1,0 +1,50 @@
+name: FlipBookGestures
+options:
+  developmentLanguage: he
+  deploymentTarget:
+    iOS: "15.0"
+packages:
+  FlipBook:
+    path: "${FLIPBOOK_ROOT}"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    CODE_SIGNING_REQUIRED[sdk=iphonesimulator*]: NO
+targets:
+  GestureHost:
+    type: application
+    platform: iOS
+    sources: [Host]
+    dependencies:
+      - package: FlipBook
+        product: FlipBook
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: io.github.doradsoft.flipbook.gestures
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDevelopmentRegion: he
+        CFBundleLocalizations: [he, en]
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+  GestureTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: GestureHost
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: io.github.doradsoft.flipbook.gestures.tests
+      GENERATE_INFOPLIST_FILE: YES
+      TEST_TARGET_NAME: GestureHost
+schemes:
+  FlipBookGestures:
+    build:
+      targets:
+        GestureHost: all
+        GestureTests: [test]
+    test:
+      targets:
+        - name: GestureTests

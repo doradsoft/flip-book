@@ -133,6 +133,37 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  swift-gestures:
+    name: Swift scroll gestures (iPhone Duo and iPad)
+    needs: changes
+    if: needs.changes.outputs.swift == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Exercise real swipes in Hebrew and English on iOS 27.2
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+        run: |
+          xcodebuild -version
+          python3 - <<'PY'
+          import json, subprocess
+          devices = json.loads(subprocess.check_output(
+              ["xcrun", "simctl", "list", "devices", "available", "-j"]))["devices"]
+          models = [device for key, group in devices.items()
+                    if key.endswith(".iOS-27-2") or ".iOS-27-2-" in key for device in group]
+          for family in ("iPhone Duo", "iPad"):
+              match = next((d for d in models if d["name"].startswith(family)), None)
+              if not match:
+                  raise SystemExit(f"Missing {family} simulator on iOS 27.2")
+              print(f"Testing gestures on {match['name']}", flush=True)
+              subprocess.run(["bash", "swift/UITests/run.sh", match["udid"]], check=True)
+          PY
+
   swift-coverage:
     name: Swift coverage
     needs: swift-tests
@@ -486,7 +517,7 @@ jobs:
     name: Build
     if: always()
     runs-on: ubuntu-latest
-    needs: [changes, verify-version, web-build, unit-tests, e2e-tests, swift-tests, kotlin-tests]
+    needs: [changes, verify-version, web-build, unit-tests, e2e-tests, swift-tests, swift-gestures, kotlin-tests]
     permissions: {}
     steps:
       - name: Verify every selected platform
@@ -500,6 +531,7 @@ jobs:
           UNIT: ${{ needs.unit-tests.result }}
           E2E: ${{ needs.e2e-tests.result }}
           SIMULATORS: ${{ needs.swift-tests.result }}
+          GESTURES: ${{ needs.swift-gestures.result }}
           KOTLIN_TESTS: ${{ needs.kotlin-tests.result }}
         run: |
           echo "Routing=$ROUTING Web=$WEB Swift=$SWIFT Kotlin=$KOTLIN"
@@ -513,7 +545,7 @@ jobs:
             [[ "$WEB_BUILD" == success && "$UNIT" == success && "$E2E" == success ]]
           fi
           if [[ "$SWIFT" == true ]]; then
-            [[ "$SIMULATORS" == success ]]
+            [[ "$SIMULATORS" == success && "$GESTURES" == success ]]
           fi
           if [[ "$KOTLIN" == true ]]; then
             [[ "$KOTLIN_TESTS" == success ]]
