@@ -360,7 +360,8 @@ class FlipBook private constructor(
     }
 
     companion object {
-        private const val VELOCITY_UNITS_PER_SECOND = 1_000
+        // Keep the static field emitted for Java clients in 0.1.2.
+        internal const val VELOCITY_UNITS_PER_SECOND = 1_000
 
         /** An RTL book bound on the right. Drag right or press Left to bring the next page in from the left. */
         @JvmStatic
