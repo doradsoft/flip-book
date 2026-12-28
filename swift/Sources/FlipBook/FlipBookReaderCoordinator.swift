@@ -129,8 +129,11 @@ extension FlipBookReaderCoordinator {
         controller.delegate = self
         controller.isDoubleSided = configuration.doubleSided
         controller.view.backgroundColor = .clear
-        controller.view.semanticContentAttribute =
-            configuration.layoutDirection == .rightToLeft ? .forceRightToLeft : .forceLeftToRight
+        // Scroll edges and programmatic turns are already mirrored by the
+        // navigation policy. Keep UIKit's scroll axis physical and let each
+        // hosted page apply its own text direction. Curl still uses the spine.
+        let rightSpine = curl && configuration.layoutDirection == .rightToLeft
+        controller.view.semanticContentAttribute = rightSpine ? .forceRightToLeft : .forceLeftToRight
         controller.view.accessibilityIdentifier = container.view.accessibilityIdentifier
         pageController = controller
         container.install(controller)

@@ -37,6 +37,8 @@ xcodebuild test -scheme FlipBook -destination 'platform=iOS Simulator,name=iPhon
 
 Use an installed simulator for the second command. The portable suite covers navigation and turn state. The simulator suite also exercises UIKit and SwiftUI.
 
+To test touch input, run `bash swift/UITests/run.sh <simulator-udid>` on a Mac with Xcode and XcodeGen. Use `xcrun simctl list devices available` to find the UDID. The script builds a temporary SwiftUI app against the local package. CI verifies Hebrew and English swipes on iPhone Duo and iPad, including the first page, a cancelled drag and a turn from the middle of a calendar.
+
 The Android library in `kotlin/` uses the Gradle wrapper, JDK 25 and Android SDK 37.1. To run the checks and inspect a local Maven publication, run the following in that directory.
 
 ```shell

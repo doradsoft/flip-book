@@ -186,8 +186,8 @@ public enum FlipBookNavigationPolicy {
         }
     }
 
-    /// Page-curl uses logical book order. UIKit's scroll transition exposes
-    /// physical leaf order instead, so RTL flips the edge vocabulary there.
+    /// Curl uses logical book order. The reader fixes the scroll axis to LTR
+    /// so this is the single place that mirrors physical edges for RTL books.
     public static func uiKitDataSourceLogicalDelta(
         edge: FlipBookDataSourceEdge,
         transitionStyle: FlipBookTransitionStyle,
