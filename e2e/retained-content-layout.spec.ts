@@ -18,8 +18,8 @@ for (const direction of ["ltr", "rtl"] as const) {
 			for (let index = 0; index < 40; index++) {
 				const surface = document.createElement("div");
 				surface.className = "page";
-				const scrollportElement = document.createElement("div");
-				scrollportElement.className = "flipbook-page-scrollport";
+				const scrollportHtmlElement = document.createElement("div");
+				scrollportHtmlElement.className = "flipbook-page-scrollport";
 				const content = document.createElement("div");
 				content.className = "flipbook-page-content";
 				const button = document.createElement("button");
@@ -30,8 +30,8 @@ for (const direction of ["ltr", "rtl"] as const) {
 					paragraph.textContent = "Original chapter text keeps its spacing and width.";
 					content.append(paragraph);
 				}
-				scrollportElement.append(content);
-				surface.append(scrollportElement);
+				scrollportHtmlElement.append(content);
+				surface.append(scrollportHtmlElement);
 				host.append(surface);
 			}
 			document.body.append(host);
@@ -99,15 +99,15 @@ for (const direction of ["ltr", "rtl"] as const) {
 		expect(await original.boundingBox()).toEqual(before);
 		const preparedDuringAnimation = await page.evaluate(async () => {
 			const book = Reflect.get(window, "__retainedBook");
-			const scrollportElement = document.querySelector(
+			const scrollportHtmlElement = document.querySelector(
 				'#retained-book [data-page-index="18"] > .flipbook-page-scrollport',
 			) as HTMLElement;
 			const animation: Promise<unknown> = book.flipNext();
 			book.refreshPageContent([18]);
-			const startedHidden = scrollportElement.style.contentVisibility === "hidden";
+			const startedHidden = scrollportHtmlElement.style.contentVisibility === "hidden";
 			const visibleDuringFlip = await new Promise<boolean>((resolve) => {
 				const check = () => {
-					if (scrollportElement.style.contentVisibility === "visible") {
+					if (scrollportHtmlElement.style.contentVisibility === "visible") {
 						resolve(document.querySelector(".page--flipping") !== null);
 						return;
 					}
