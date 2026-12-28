@@ -12,67 +12,63 @@ npm install html-flip-book-vanilla
 
 ## Quick Start with React
 
+Pass an array of React nodes. The component creates the `.page` containers and uses the height of its parent.
+
 ```tsx
-import { useRef } from 'react';
-import { FlipBook } from 'html-flip-book-react';
-import { Toolbar, PrevButton, NextButton, PageIndicator } from 'html-flip-book-react/toolbar';
-// Complete stylesheet: core pages, covers, scrollports, bookmarks, TOC and toolbar.
-import 'html-flip-book-react/styles.css';
+import { useRef } from "react";
+import { FlipBook, type FlipBookHandle } from "html-flip-book-react";
+import { Toolbar, PrevButton, PageIndicator, NextButton } from "html-flip-book-react/toolbar";
+import "html-flip-book-react/styles.css";
 
-function App() {
-  const flipBookRef = useRef(null);
-
-  const pages = [
-    <div className="page">Cover</div>,
-    <div className="page">Page 1</div>,
-    <div className="page">Page 2</div>,
-    <div className="page">Back Cover</div>,
-  ];
+export default function Reader() {
+  const book = useRef<FlipBookHandle>(null);
+  const pages = ["Cover", "Chapter one", "Chapter two", "Back cover"];
 
   return (
-    <div>
-      <FlipBook
-        ref={flipBookRef}
-        pages={pages}
-        className="my-book"
-        direction="ltr"
-      />
-      <Toolbar flipBookRef={flipBookRef}>
+    <>
+      <div style={{ height: "70vh" }}>
+        <FlipBook ref={book} className="my-book" pages={pages} direction="ltr" />
+      </div>
+      <Toolbar flipBookRef={book}>
         <PrevButton />
         <PageIndicator />
         <NextButton />
       </Toolbar>
-    </div>
+    </>
   );
 }
 ```
 
 ## Quick Start with Vanilla JavaScript
 
-```typescript
-import { FlipBook } from 'html-flip-book-vanilla';
-import 'html-flip-book-vanilla/style.css';
+Give the container a height. The core reads the page elements already inside it.
 
-// Create the flipbook instance
-const flipBook = new FlipBook({
-  pagesCount: 10,
-  direction: 'ltr',
-  leafAspectRatio: { width: 2, height: 3 },
-});
+```html
+<div id="book" style="height: 70vh">
+  <div class="page">Cover</div>
+  <div class="page">Chapter one</div>
+  <div class="page">Chapter two</div>
+  <div class="page">Back cover</div>
+</div>
+```
 
-// Render into a container
-flipBook.render('#book-container');
+```javascript
+import { FlipBook } from "html-flip-book-vanilla";
+import "html-flip-book-vanilla/style.css";
 
-// Programmatic navigation
-await flipBook.flipNext();
-await flipBook.flipPrev();
-await flipBook.flipToPage(5);
-flipBook.jumpToPage(0); // instant, no animation
+const host = document.getElementById("book");
+const book = new FlipBook({ pagesCount: host.children.length, direction: "ltr" });
+book.render(host);
+```
+
+```javascript
+await book.flipNext();
+await book.flipPrev();
+await book.flipToPage(2);
+book.jumpToPage(0); // instant, no animation
 ```
 
 ## Browser History and Downloads
-
-Both work out of the box — no configuration needed:
 
 - **History** (`enableHistory`, on by default): the book keeps the URL in sync while
   flipping using the built-in hash mapper — routes look like `#page/4` (or the
@@ -113,6 +109,8 @@ Add your own styles:
   background: white;
 }
 ```
+
+During an oblique fold, `.page--angled-back` marks the reflected face. Use it to style that face until the page straightens or comes to rest.
 
 Page shading (hover shadows, edge highlights and fold shading) paints through
 each page's `::before`/`::after` overlays. They sit above positioned, opaque

@@ -51,6 +51,23 @@ The local repository is in `kotlin/build/repository`. The generated AAR, sources
 - Android releases publish `io.github.doradsoft:flip-book` to the public [Maven branch](https://github.com/doradsoft/flip-book/tree/maven). The release job pushes the updated Maven tree and the corresponding `kotlin-v0.1.N` source tag together. An existing version cannot be overwritten.
 - Each platform releases independently. Native test-only edits run their own checks and do not publish. Demo changes deploy Pages without a package release.
 
+### Coverage
+
+The README shows Codecov coverage for `master`. Each library has its own flag. Codecov carries the last report forward when a change skips that library. The combined badge weights libraries by the number of lines Codecov measures. Web reports include branch data, so a line with an untested branch can count as a partial hit. The native reports track line hits.
+
+| Flag | How to reproduce the report |
+| --- | --- |
+| `base`, `react` | After installing Playwright browsers, run `bun run ci-test` from the repository root. The merger splits unit and browser coverage into `.coverage/merged/base.lcov` and `.coverage/merged/react.lcov`. Codacy receives the complete web report. |
+| `swift` | Run the simulator command above once per device family with `-enableCodeCoverage YES -resultBundlePath iPhone.xcresult` and then with an iPad destination and `iPad.xcresult`. Follow the commands below to combine both runs. A line hit on either device counts once. |
+| `kotlin` | In `kotlin/`, run `./gradlew --init-script coverage.init.gradle createDebugUnitTestCoverageReport` and then `python3 coverage.py`. The converter checks `build/kotlin.lcov` against the JaCoCo totals, including Android views the JVM tests never load. |
+
+```sh
+for device in iPhone iPad; do
+  xcrun xccov view --archive "$device.xcresult" | node scripts/swift-coverage.mts > "$device.lcov"
+done
+node scripts/swift-coverage.mts iPhone.lcov iPad.lcov > swift.lcov
+```
+
 ### Publishing to Maven Central
 
 The master-only `maven-central` GitHub environment holds `MAVEN_SIGNING_KEY`, `MAVEN_SIGNING_PASSWORD` and `CENTRAL_CREDENTIALS`. The last secret contains the Central Portal token pair in `username:password` format. Renew it in [Sonatype](https://central.sonatype.com/usertoken) before expiry.
@@ -58,6 +75,19 @@ The master-only `maven-central` GitHub environment holds `MAVEN_SIGNING_KEY`, `M
 After a new Android release, [Continuous Integration](https://github.com/doradsoft/flip-book/actions/workflows/ci.yml) checks the source tag, signs the archived files and submits the bundle for automatic publication. Verify signatures with [the public key](https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x57527E3F3147878F2E45803E53DDC53A45CFDF8C), fingerprint `57527E3F3147878F2E45803E53DDC53A45CFDF8C`.
 
 To test signing, run Continuous Integration on `master` with `central_version` set to an existing Android version. The job verifies the signatures and retains the signed bundle as a workflow artifact. For a failed upload, check [deployment status](https://central.sonatype.com/publishing/deployments) first. Enable `central_publish` only to retry an unpublished version.
+
+### Optional direct Maven repository
+
+To use the unsigned build from the matching Kotlin release tag, add this block inside `dependencyResolutionManagement.repositories` in `settings.gradle.kts`. It limits the repository to Flip Book.
+
+```kotlin
+exclusiveContent {
+    forRepository {
+        maven { url = uri("https://raw.githubusercontent.com/doradsoft/flip-book/maven/") }
+    }
+    filter { includeModule("io.github.doradsoft", "flip-book") }
+}
+```
 
 ## Web commands
 
@@ -88,8 +118,7 @@ To test signing, run Continuous Integration on `master` with `central_version` s
 
 1. Create a feature branch from `master`
 2. Make your changes
-3. Bump the version in `package.json`, `base/package.json`, `react/package.json`, and `react/example/package.json` to the same higher version
-4. Submit a PR
+3. Submit a PR and check the selected platform jobs. After an npm release, the version workflow opens a separate PR for the next web version.
 
 ## License
 

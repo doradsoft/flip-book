@@ -2,23 +2,23 @@
 
 ## LTR Book (English)
 
-[**Live Demo →**](https://doradsoft.github.io/flip-book/)
+[**Live Demo →**](https://doradsoft.github.io/flip-book/?example=ltr-comprehensive)
 
 ```tsx
 import { useRef } from 'react';
-import { FlipBook } from 'html-flip-book-react';
+import { FlipBook, type FlipBookHandle } from 'html-flip-book-react';
 import { Toolbar, PrevButton, NextButton, PageIndicator } from 'html-flip-book-react/toolbar';
-import 'html-flip-book-vanilla/style.css';
+import 'html-flip-book-react/styles.css';
 
 function EnglishBook() {
-  const flipBookRef = useRef(null);
+  const flipBookRef = useRef<FlipBookHandle>(null);
 
   const pages = [
     <div className="cover front">My Book</div>,
-    <div className="page">Chapter 1: Introduction</div>,
-    <div className="page">Lorem ipsum dolor sit amet...</div>,
-    <div className="page">Chapter 2: Getting Started</div>,
-    <div className="page">More content here...</div>,
+    <div className="chapter">Chapter 1: Introduction</div>,
+    <div className="chapter">Lorem ipsum dolor sit amet...</div>,
+    <div className="chapter">Chapter 2: Getting Started</div>,
+    <div className="chapter">More content here...</div>,
     <div className="cover back">The End</div>,
   ];
 
@@ -29,10 +29,7 @@ function EnglishBook() {
         pages={pages}
         className="english-book"
         direction="ltr"
-        pageSemantics={{
-          frontCover: 0,
-          backCover: pages.length - 1,
-        }}
+        coverConfig={{ coverIndices: [0, pages.length - 1] }}
       />
       <Toolbar flipBookRef={flipBookRef}>
         <PrevButton />
@@ -46,14 +43,18 @@ function EnglishBook() {
 
 ## RTL Book (Hebrew/Arabic)
 
+[**Live Hebrew demo →**](https://doradsoft.github.io/flip-book/?example=rtl-comprehensive)
+
+Use the same imports as the English example.
+
 ```tsx
 function HebrewBook() {
-  const flipBookRef = useRef(null);
+  const flipBookRef = useRef<FlipBookHandle>(null);
 
   const pages = [
     <div className="cover front" dir="rtl">הספר שלי</div>,
-    <div className="page" dir="rtl">פרק א': הקדמה</div>,
-    <div className="page" dir="rtl">תוכן נוסף כאן...</div>,
+    <div className="chapter" dir="rtl">פרק א': הקדמה</div>,
+    <div className="chapter" dir="rtl">תוכן נוסף כאן...</div>,
     <div className="cover back" dir="rtl">סוף</div>,
   ];
 
@@ -65,10 +66,10 @@ function HebrewBook() {
         className="hebrew-book"
         direction="rtl"
       />
-      <Toolbar flipBookRef={flipBookRef}>
-        <NextButton /> {/* Note: order reversed for RTL */}
-        <PageIndicator />
+      <Toolbar flipBookRef={flipBookRef} direction="rtl">
         <PrevButton />
+        <PageIndicator />
+        <NextButton />
       </Toolbar>
     </div>
   );
@@ -78,7 +79,7 @@ function HebrewBook() {
 ### Key Differences for RTL
 
 1. Set `direction="rtl"` on the FlipBook
-2. Reverse toolbar button order (Next before Prev)
+2. Set `direction="rtl"` on the toolbar to mirror navigation and use Hebrew labels
 3. Add `dir="rtl"` to content for proper text alignment
 
 ## Vertical spiral calendar (top-bound)
@@ -257,6 +258,7 @@ ordinary action commands are ignored.
 .hebrew-book {
   width: 100%;
   max-width: 900px;
+  height: 70vh;
 }
 
 .cover {
@@ -272,7 +274,7 @@ ordinary action commands are ignored.
   color: white;
 }
 
-.page {
+.chapter {
   padding: 40px;
   background: #fff;
   font-family: Georgia, serif;
