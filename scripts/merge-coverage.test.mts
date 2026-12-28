@@ -41,6 +41,23 @@ describe("required browser coverage", () => {
 		report("e2e/lcov.info", lcov("react/src/FlipBook.tsx"));
 		expect(readFileSync(mergeCoverageReports(root), "utf8")).toContain("SF:react/src/FlipBook.tsx");
 	});
+	it("isolates sources per flag and preserves repeated records and uncovered lines", () => {
+		report("unit/lcov.info", [
+			lcov("base/src/unused.ts", 0), lcov("C:\\repo\\react\\src\\Reader.tsx"),
+			lcov("scripts/merge-coverage.mts"), lcov("react/src/Reader.test.tsx"),
+		].join(""));
+		report("e2e/lcov.info", lcov("base/src/leaf.ts") + lcov("/repo/react/src/Reader.tsx"));
+		const combined = mergeCoverageReports(root);
+		expect(readFileSync(combined, "utf8")).toContain("SF:scripts/merge-coverage.mts");
+		const read = (name: string) => readFileSync(join(root, "merged", name + ".lcov"), "utf8");
+		expect(read("react")).toBe(lcov("react/src/Reader.tsx").repeat(2));
+		expect(read("base")).toBe(lcov("base/src/unused.ts", 0) + lcov("base/src/leaf.ts"));
+	});
+	it("rejects missing package data even with two healthy reports for the other flag", () => {
+		report("unit/lcov.info", lcov("base/src/leaf.ts"));
+		report("e2e/lcov.info", lcov("base/src/leaf.ts"));
+		expect(() => mergeCoverageReports(root)).toThrow(/Missing executable lines for react/);
+	});
 	it("requires and merges every expected shard report", () => {
 		report("unit/lcov.info", lcov("base/src/leaf.ts"));
 		for (const shard of [1, 2, 3]) report(`e2e/e2e-coverage-${shard}/lcov.info`, lcov(`react/src/shard${shard}.tsx`));

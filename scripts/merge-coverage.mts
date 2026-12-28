@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isLibraryCoverageSource } from './coverage-paths.mts'
+import { isLibraryCoverageSource, libraryCoveragePath } from './coverage-paths.mts'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -71,9 +71,23 @@ export function mergeCoverageReports(coverageDir = COVERAGE_DIR, expectedE2eShar
 		throw new Error(`E2E coverage not found under ${E2E_DIR}`)
 	}
 
-	// Simple concatenation - lcov format supports multiple records per file
-	// For more accurate merging, consider using lcov-cli
+	// Keep the complete report for Codacy. A Codecov flag applies to every
+	// record in its upload, so send the two libraries separately.
 	const merged = parts.join('\n')
+	const reports: Record<'base' | 'react', string[]> = { base: [], react: [] }
+	for (const record of merged.split('end_of_record')) {
+		const source = /^SF:(.+)$/m.exec(record)?.[1]
+		if (!source || !isLibraryCoverageSource(source)) continue
+		const path = libraryCoveragePath(source)
+		const module = path.startsWith('base/') ? 'base' : 'react'
+		reports[module].push(record.trimStart().replace(/^SF:.+$/m, () => 'SF:' + path) + 'end_of_record\n')
+	}
+	for (const [name, records] of Object.entries(reports)) {
+		if (!records.some(record => /^DA:\d+,\d+/m.test(record))) {
+			throw new Error(`Missing executable lines for ${name}`)
+		}
+		writeFileSync(resolve(MERGED_DIR, name + '.lcov'), records.join(''))
+	}
 	writeFileSync(MERGED_LCOV, merged)
 
 	console.log(`\nMerged coverage written to ${MERGED_LCOV}`)

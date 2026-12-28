@@ -22,7 +22,8 @@ jobs:
 
       - name: Run unit tests, lint, and stage the release locally
         run: |
-          ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease \
+          ./gradlew --no-daemon --init-script coverage.init.gradle \
+            createDebugUnitTestCoverageReport lintDebug assembleRelease \
             publishReleasePublicationToStagingRepository -PreleaseVersion=0.1.0
 
       - name: Require executed unit tests
@@ -42,6 +43,15 @@ jobs:
               raise SystemExit("testDebugUnitTest ran no tests")
           print(f"Passed {executed} Android unit tests")
           PY
+
+      - name: Verify Android line coverage
+        run: python3 coverage.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kotlin-coverage
+          path: kotlin/build/kotlin.lcov
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Verify the staged Maven artifacts
         run: |

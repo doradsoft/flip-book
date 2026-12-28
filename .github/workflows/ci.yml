@@ -46,7 +46,7 @@ jobs:
         with:
           node-version-file: package.json
       - name: Test the platform and release rules
-        run: node --test scripts/ci.spec.mts
+        run: node --test scripts/ci.spec.mts scripts/swift-coverage.spec.mts
       - name: Compare the tested tree with the event base
         id: plan
         env:
@@ -120,19 +120,16 @@ jobs:
             xcrun xccov view --report --only-targets "$result" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/setup-node@v7
-        if: matrix.family == 'iPhone'
         with:
           node-version-file: package.json
       - name: Convert Swift line coverage
-        if: matrix.family == 'iPhone'
         shell: bash
         run: |
-          xcrun xccov view --archive "$RUNNER_TEMP/FlipBook.xcresult" | node scripts/swift-coverage.mts > swift.lcov
+          xcrun xccov view --archive "$RUNNER_TEMP/FlipBook.xcresult" | node scripts/swift-coverage.mts > ${{ matrix.family }}.lcov
       - uses: actions/upload-artifact@v7
-        if: matrix.family == 'iPhone'
         with:
-          name: swift-coverage
-          path: swift.lcov
+          name: swift-coverage-${{ matrix.family }}
+          path: ${{ matrix.family }}.lcov
           if-no-files-found: error
           retention-days: 7
 
@@ -145,15 +142,45 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
       - uses: actions/download-artifact@v8
         with:
-          name: swift-coverage
+          pattern: swift-coverage-*
+          merge-multiple: true
+      - name: Count each Swift line once across iPhone and iPad
+        run: node scripts/swift-coverage.mts iPhone.lcov iPad.lcov > swift.lcov
       - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           use_oidc: true
           disable_search: true
           files: swift.lcov
           flags: swift
+          fail_ci_if_error: true
+
+  kotlin-coverage:
+    name: Android coverage
+    needs: kotlin-tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: kotlin-coverage
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
+        with:
+          use_oidc: true
+          disable_search: true
+          files: kotlin.lcov
+          flags: kotlin
           fail_ci_if_error: true
 
   # ============================================================================
@@ -381,7 +408,7 @@ jobs:
           retention-days: 7
 
   # ============================================================================
-  # Coverage Job - Merge and generate badge
+  # Merge web results and upload each library under its own flag
   # ============================================================================
   coverage:
     name: Coverage
@@ -420,9 +447,6 @@ jobs:
       - name: Merge Coverage
         run: bun run coverage:merge -- --e2e-shards 3
 
-      - name: Generate Coverage Badge
-        run: bun run coverage:badge
-
       - name: Upload Merged Coverage Report
         uses: actions/upload-artifact@v7
         with:
@@ -430,12 +454,22 @@ jobs:
           path: .coverage/merged/lcov.info
           retention-days: 30
 
-      - name: Upload Coverage to Codecov
+      - name: Upload web core coverage to Codecov
         uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           use_oidc: true
-          files: .coverage/merged/lcov.info
-          flags: base,react
+          disable_search: true
+          files: .coverage/merged/base.lcov
+          flags: base
+          fail_ci_if_error: true
+
+      - name: Upload React coverage to Codecov
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
+        with:
+          use_oidc: true
+          disable_search: true
+          files: .coverage/merged/react.lcov
+          flags: react
           fail_ci_if_error: true
 
       - name: Upload Coverage to Codacy
