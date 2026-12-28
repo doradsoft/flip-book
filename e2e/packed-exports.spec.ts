@@ -113,6 +113,9 @@ test("packed react stylesheet actually styles flipbook markup in-browser", async
 				</div>
 			</div>
 			<div class="flipbook-bookmarks"><div class="flipbook-bookmark">x</div></div>
+		</div>
+		<div class="flipbook-toolbar" data-flip-axis="vertical" dir="rtl">
+			<input class="flipbook-toolbar-indicator" value="תשרי">
 		</div>`);
 	// `layout style paint` serializes as the `content` shorthand.
 	await expect(page.locator(".page")).toHaveCSS("contain", "content");
@@ -121,4 +124,16 @@ test("packed react stylesheet actually styles flipbook markup in-browser", async
 	const bounded = await page.locator(".flipbook-page-bounded").boundingBox();
 	const content = await page.locator(".flipbook-page-content").boundingBox();
 	expect(bounded?.height).toBe(content?.height);
+
+	// The editable indicator must contrast with its backing in both states.
+	await expect(page.locator(".flipbook-toolbar")).toHaveCSS(
+		"background-color",
+		"rgba(0, 0, 0, 0.7)",
+	);
+	const indicator = page.getByRole("textbox");
+	await expect(indicator).toHaveCSS("color", "rgb(255, 255, 255)");
+	await expect(indicator).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+	await indicator.evaluate((input) => input.classList.add("flipbook-toolbar-indicator--editing"));
+	await expect(indicator).toHaveCSS("background-color", "rgb(255, 255, 255)");
+	await expect(indicator).toHaveCSS("color", "rgb(26, 26, 26)");
 });

@@ -201,6 +201,11 @@ input.flipbook-toolbar-indicator {
 		color 0.2s ease;
 }
 
+/* Show the dark toolbar behind the inherited white text. Keep the editing rule below in control. */
+:where(.flipbook-toolbar[data-flip-axis="vertical"]) input.flipbook-toolbar-indicator {
+	background-color: transparent;
+}
+
 /* Editing state - light background for visibility */
 input.flipbook-toolbar-indicator--editing {
 	background: #fff;
