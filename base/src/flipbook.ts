@@ -78,6 +78,8 @@ interface BufferVisibilityPlan {
 	nextVisibilityLeaves: Set<number> | undefined;
 }
 
+type DomElement = HTMLElement;
+
 /** Per-leaf visibility outcome shared by the page and scrollport passes. */
 interface LeafVisibilityFlags {
 	visible: boolean;
@@ -922,7 +924,7 @@ class FlipBook {
 		this.restoreContentMasks();
 		this.preparedContent = new WeakSet();
 		this.bufferContentInitialized = false;
-		this.bookElement = bookElement as HTMLElement;
+		this.bookElement = bookElement as DomElement;
 		if (this.leavesBuffer !== undefined) {
 			this.preparationDocument = this.bookElement.ownerDocument;
 			this.preparationDocument.addEventListener(
@@ -960,7 +962,7 @@ class FlipBook {
 		if (!pageElements.length) {
 			throw new Error("No pages found in flipbook");
 		}
-		this.pageElements = Array.from(pageElements) as HTMLElement[];
+		this.pageElements = Array.from(pageElements) as DomElement[];
 		for (const page of this.pageElements) {
 			page.addEventListener("pointerdown", this.handlePageMouseDown);
 			page.addEventListener("mousedown", this.handlePageMouseDown);
@@ -1667,6 +1669,22 @@ class FlipBook {
 		};
 	}
 
+	private navigationRendererWarmupPose(
+		leaf: Leaf | undefined,
+	): NavigationRendererWarmup["poses"][number] | undefined {
+		if (!leaf?.pages.some(hasVisibleBox)) return undefined;
+		const position = leaf.flipPosition;
+		const warmupPosition =
+			position === 0
+				? NAVIGATION_RENDERER_WARMUP_POSITION
+				: position === 1
+					? 1 - NAVIGATION_RENDERER_WARMUP_POSITION
+					: undefined;
+		if (warmupPosition === undefined) return undefined;
+		leaf.prepareFlipRenderer(true);
+		return { leaf, warmupPosition };
+	}
+
 	/**
 	 * Exercise the folded-paper compositor path before opening navigation input.
 	 * The first use of that path can otherwise block presentation for well over
@@ -1681,17 +1699,8 @@ class FlipBook {
 		const boundaryLeaves = new Set(this.currentOrTurningLeaves);
 		const poses: NavigationRendererWarmup["poses"] = [];
 		for (const leaf of boundaryLeaves) {
-			if (!leaf?.pages.some(hasVisibleBox)) continue;
-			const position = leaf.flipPosition;
-			const warmupPosition =
-				position === 0
-					? NAVIGATION_RENDERER_WARMUP_POSITION
-					: position === 1
-						? 1 - NAVIGATION_RENDERER_WARMUP_POSITION
-						: undefined;
-			if (warmupPosition === undefined) continue;
-			leaf.prepareFlipRenderer(true);
-			poses.push({ leaf, warmupPosition });
+			const pose = this.navigationRendererWarmupPose(leaf);
+			if (pose) poses.push(pose);
 		}
 		if (poses.length === 0) {
 			this.navigationRendererWarmupComplete = true;

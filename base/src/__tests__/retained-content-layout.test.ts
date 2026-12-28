@@ -2,8 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FlipBook } from "../flipbook";
 import { createMockContainer, getFlipBookInternals } from "./test-utils";
 
-type DomElement = HTMLElement;
-
 vi.mock("hammerjs", () => {
 	function MockHammer() {
 		return { on: vi.fn(), off: vi.fn(), destroy: vi.fn(), get: () => ({ set: vi.fn() }) };
@@ -78,8 +76,10 @@ describe("retained content layout", () => {
 		return book;
 	}
 
-	function scrollportElement(index: number) {
-		return pages[index].firstElementChild as DomElement;
+	function port(index: number) {
+		const element = pages.at(index)?.firstElementChild;
+		if (!(element instanceof HTMLElement)) throw new Error("missing scrollport");
+		return element;
 	}
 
 	function frame() {
@@ -177,36 +177,36 @@ describe("retained content layout", () => {
 	it("retains nearby text layout without exposing covered content to input or accessibility", () => {
 		open();
 		for (const index of [13, 14]) {
-			expect(scrollportElement(index).style.contentVisibility).toBe("visible");
-			expect(scrollportElement(index).hasAttribute("inert")).toBe(false);
-			expect(scrollportElement(index).getAttribute("aria-hidden")).toBeNull();
+			expect(port(index).style.contentVisibility).toBe("visible");
+			expect(port(index).hasAttribute("inert")).toBe(false);
+			expect(port(index).getAttribute("aria-hidden")).toBeNull();
 		}
-		expect(scrollportElement(16).style.contentVisibility).toBe("visible");
-		expect(scrollportElement(16).classList.contains("flipbook-layout-dormant")).toBe(true);
-		expect(scrollportElement(16).hasAttribute("inert")).toBe(true);
-		expect(scrollportElement(16).getAttribute("aria-hidden")).toBe("true");
+		expect(port(16).style.contentVisibility).toBe("visible");
+		expect(port(16).classList.contains("flipbook-layout-dormant")).toBe(true);
+		expect(port(16).hasAttribute("inert")).toBe(true);
+		expect(port(16).getAttribute("aria-hidden")).toBe("true");
 		expect(pages[18].style.display).not.toBe("none");
 		expect(pages[18].classList.contains("flipbook-layout-dormant")).toBe(true);
 	});
 
 	it.each([0, 1])("retains the adapter's mounted chapter through a turn (buffer=%s)", (buffer) => {
 		const reader = open(buffer);
-		const original = scrollportElement(10).firstChild;
-		expect(scrollportElement(10).style.contentVisibility).toBe("visible");
+		const original = port(10).firstChild;
+		expect(port(10).style.contentVisibility).toBe("visible");
 		reader.jumpToPage(17);
 		expect(pages[10].isConnected).toBe(true);
-		expect(scrollportElement(10).firstChild).toBe(original);
+		expect(port(10).firstChild).toBe(original);
 		// React still mounts this chapter around the new first visible page.
 		// Discarding its layout here makes the next turn rebuild a whole chapter.
-		expect(scrollportElement(10).style.contentVisibility).toBe("visible");
+		expect(port(10).style.contentVisibility).toBe("visible");
 		expect(pages[10].style.display).not.toBe("none");
-		expect(scrollportElement(10).hasAttribute("inert")).toBe(true);
-		expect(scrollportElement(10).getAttribute("aria-hidden")).toBe("true");
-		expect(scrollportElement(2).style.contentVisibility).toBe("hidden");
+		expect(port(10).hasAttribute("inert")).toBe(true);
+		expect(port(10).getAttribute("aria-hidden")).toBe("true");
+		expect(port(2).style.contentVisibility).toBe("hidden");
 		finishPreparation();
-		expect(scrollportElement(20).style.contentVisibility).toBe("visible");
+		expect(port(20).style.contentVisibility).toBe("visible");
 		reader.jumpToPage(23);
-		expect(scrollportElement(10).style.contentVisibility).toBe("hidden");
+		expect(port(10).style.contentVisibility).toBe("hidden");
 		finishPreparation();
 	});
 
@@ -215,41 +215,34 @@ describe("retained content layout", () => {
 		const observer = new MutationObserver(() => {});
 		observer.observe(container, { attributes: true, subtree: true });
 		reader.refreshPageContent([13]);
-		expect(
-			observer.takeRecords().filter((record) => record.target !== scrollportElement(13)),
-		).toHaveLength(0);
+		expect(observer.takeRecords().filter((record) => record.target !== port(13))).toHaveLength(0);
 		reader.refreshPageContent([16]);
-		expect(observer.takeRecords().some((record) => record.target === scrollportElement(16))).toBe(
-			true,
-		);
+		expect(observer.takeRecords().some((record) => record.target === port(16))).toBe(true);
 		observer.disconnect();
 	});
 
 	it("prepares newly materialized covered chapters separately after the critical pose", () => {
 		const reader = open();
 		reader.refreshPageContent([16, 18]);
-		for (const index of [13, 14])
-			expect(scrollportElement(index).style.contentVisibility).toBe("visible");
-		for (const index of [16, 18])
-			expect(scrollportElement(index).style.contentVisibility).toBe("hidden");
+		for (const index of [13, 14]) expect(port(index).style.contentVisibility).toBe("visible");
+		for (const index of [16, 18]) expect(port(index).style.contentVisibility).toBe("hidden");
 		frame();
-		for (const index of [16, 18])
-			expect(scrollportElement(index).style.contentVisibility).toBe("hidden");
+		for (const index of [16, 18]) expect(port(index).style.contentVisibility).toBe("hidden");
 		frame();
-		expect(scrollportElement(16).style.contentVisibility).toBe("visible");
-		expect(scrollportElement(18).style.contentVisibility).toBe("hidden");
+		expect(port(16).style.contentVisibility).toBe("visible");
+		expect(port(18).style.contentVisibility).toBe("hidden");
 		frame();
-		expect(scrollportElement(18).style.contentVisibility).toBe("visible");
-		expect(scrollportElement(18).hasAttribute("inert")).toBe(true);
+		expect(port(18).style.contentVisibility).toBe("visible");
+		expect(port(18).hasAttribute("inert")).toBe(true);
 	});
 
 	it("promotes a newly required face immediately ahead of queued preparation", () => {
 		const reader = open();
 		reader.refreshPageContent([16, 18]);
 		reader.jumpToPage(17);
-		expect(scrollportElement(18).style.contentVisibility).toBe("visible");
-		expect(scrollportElement(18).hasAttribute("inert")).toBe(false);
-		expect(scrollportElement(18).getAttribute("aria-hidden")).toBeNull();
+		expect(port(18).style.contentVisibility).toBe("visible");
+		expect(port(18).hasAttribute("inert")).toBe(false);
+		expect(port(18).getAttribute("aria-hidden")).toBeNull();
 	});
 
 	it("does not prepare stale content after navigation reverses", () => {
@@ -257,8 +250,7 @@ describe("retained content layout", () => {
 		reader.refreshPageContent([16, 18]);
 		reader.jumpToPage(1);
 		finishPreparation();
-		for (const index of [16, 18])
-			expect(scrollportElement(index).style.contentVisibility).toBe("hidden");
+		for (const index of [16, 18]) expect(port(index).style.contentVisibility).toBe("hidden");
 	});
 
 	it.each(["pointerup", "pointercancel", "blur"])(
@@ -269,19 +261,16 @@ describe("retained content layout", () => {
 			container.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
 			for (let index = 0; index < 4; index++) frame();
 			expect(callbacks.size).toBe(0);
-			for (const index of [16, 18])
-				expect(scrollportElement(index).style.contentVisibility).toBe("hidden");
+			for (const index of [16, 18]) expect(port(index).style.contentVisibility).toBe("hidden");
 			if (release === "blur") window.dispatchEvent(new Event(release));
 			else document.dispatchEvent(new MouseEvent(release, { bubbles: true, button: 0 }));
 			frame();
-			for (const index of [16, 18])
-				expect(scrollportElement(index).style.contentVisibility).toBe("hidden");
+			for (const index of [16, 18]) expect(port(index).style.contentVisibility).toBe("hidden");
 			frame();
-			expect(scrollportElement(16).style.contentVisibility).toBe("visible");
-			expect(scrollportElement(18).style.contentVisibility).toBe("hidden");
+			expect(port(16).style.contentVisibility).toBe("visible");
+			expect(port(18).style.contentVisibility).toBe("hidden");
 			finishPreparation();
-			for (const index of [16, 18])
-				expect(scrollportElement(index).style.contentVisibility).toBe("visible");
+			for (const index of [16, 18]) expect(port(index).style.contentVisibility).toBe("visible");
 		},
 	);
 
@@ -293,7 +282,7 @@ describe("retained content layout", () => {
 		engine.onDragStart({ center: { x: 700 } });
 		engine.onDragUpdate({ center: { x: 600 } });
 		for (const index of [13, 14, 15, 16])
-			expect(scrollportElement(index).style.contentVisibility).toBe("visible");
+			expect(port(index).style.contentVisibility).toBe("visible");
 	});
 
 	it.each(["flipNext", "flipPrev"] as const)(
@@ -316,14 +305,14 @@ describe("retained content layout", () => {
 			reader.onPageContentPrepared(ready);
 			try {
 				for (let index = 0; index < 4; index++) frame();
-				expect(scrollportElement(18).style.contentVisibility).toBe("hidden");
+				expect(port(18).style.contentVisibility).toBe("hidden");
 				expect(ready).not.toHaveBeenCalled();
 			} finally {
 				finish();
 				await turning;
 			}
 			finishPreparation();
-			expect(scrollportElement(18).style.contentVisibility).toBe("visible");
+			expect(port(18).style.contentVisibility).toBe("visible");
 			expect(ready).toHaveBeenCalledOnce();
 		},
 	);
@@ -332,7 +321,9 @@ describe("retained content layout", () => {
 		const reader = open();
 		const finish: (() => void)[] = [];
 		for (const index of [7, 8]) {
-			vi.spyOn(getFlipBookInternals(reader).leaves[index], "flipToPosition").mockImplementation(
+			const leaf = getFlipBookInternals(reader).leaves.at(index);
+			if (!leaf) throw new Error(`Missing test leaf ${index}`);
+			vi.spyOn(leaf, "flipToPosition").mockImplementation(
 				() =>
 					new Promise<void>((resolve) => {
 						finish.push(resolve);
@@ -347,13 +338,13 @@ describe("retained content layout", () => {
 			finish[0]();
 			await first;
 			for (let index = 0; index < 4; index++) frame();
-			expect(scrollportElement(20).style.contentVisibility).toBe("hidden");
+			expect(port(20).style.contentVisibility).toBe("hidden");
 		} finally {
 			for (const complete of finish) complete();
 			await Promise.all([first, second]);
 		}
 		finishPreparation();
-		expect(scrollportElement(20).style.contentVisibility).toBe("visible");
+		expect(port(20).style.contentVisibility).toBe("visible");
 	});
 
 	it("keeps frame-scheduled background layout paused through a drag's release animation", async () => {
@@ -370,15 +361,15 @@ describe("retained content layout", () => {
 		reader.refreshPageContent([18]);
 		try {
 			for (let index = 0; index < 4; index++) frame();
-			expect(scrollportElement(18).style.contentVisibility).toBe("hidden");
+			expect(port(18).style.contentVisibility).toBe("hidden");
 			for (const index of [13, 14, 15, 16])
-				expect(scrollportElement(index).style.contentVisibility).toBe("visible");
+				expect(port(index).style.contentVisibility).toBe("visible");
 		} finally {
 			finish();
 			await animation;
 		}
 		finishPreparation();
-		expect(scrollportElement(18).style.contentVisibility).toBe("visible");
+		expect(port(18).style.contentVisibility).toBe("visible");
 	});
 
 	it("prepares at most one covered page per native idle period without input", () => {
@@ -387,16 +378,14 @@ describe("retained content layout", () => {
 		reader.refreshPageContent([16, 18]);
 		expect(idleCallbacks.size).toBe(0);
 		frame();
-		for (const index of [16, 18])
-			expect(scrollportElement(index).style.contentVisibility).toBe("hidden");
+		for (const index of [16, 18]) expect(port(index).style.contentVisibility).toBe("hidden");
 		expect(idleCallbacks.size).toBe(1);
 		idle();
-		expect(scrollportElement(16).style.contentVisibility).toBe("visible");
-		expect(scrollportElement(18).style.contentVisibility).toBe("hidden");
+		expect(port(16).style.contentVisibility).toBe("visible");
+		expect(port(18).style.contentVisibility).toBe("hidden");
 		expect(idleCallbacks.size).toBe(1);
 		idle();
-		for (const index of [16, 18])
-			expect(scrollportElement(index).style.contentVisibility).toBe("visible");
+		for (const index of [16, 18]) expect(port(index).style.contentVisibility).toBe("visible");
 		expect(idleCallbacks.size).toBe(0);
 	});
 
@@ -414,18 +403,15 @@ describe("retained content layout", () => {
 			frame();
 			idle();
 		}
-		for (const index of [16, 18])
-			expect(scrollportElement(index).style.contentVisibility).toBe("hidden");
+		for (const index of [16, 18]) expect(port(index).style.contentVisibility).toBe("hidden");
 		document.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
 		frame();
-		for (const index of [16, 18])
-			expect(scrollportElement(index).style.contentVisibility).toBe("hidden");
+		for (const index of [16, 18]) expect(port(index).style.contentVisibility).toBe("hidden");
 		idle();
-		expect(scrollportElement(16).style.contentVisibility).toBe("visible");
-		expect(scrollportElement(18).style.contentVisibility).toBe("hidden");
+		expect(port(16).style.contentVisibility).toBe("visible");
+		expect(port(18).style.contentVisibility).toBe("hidden");
 		finishIdlePreparation();
-		for (const index of [16, 18])
-			expect(scrollportElement(index).style.contentVisibility).toBe("visible");
+		for (const index of [16, 18]) expect(port(index).style.contentVisibility).toBe("visible");
 	});
 
 	it("reverts an uncommitted native idle write when input arrives", () => {
@@ -434,26 +420,26 @@ describe("retained content layout", () => {
 		reader.refreshPageContent([16]);
 		frame();
 		idle();
-		expect(scrollportElement(16).style.contentVisibility).toBe("visible");
+		expect(port(16).style.contentVisibility).toBe("visible");
 		expect(callbacks.size).toBe(1);
-		const preparedScrollportElements = (
-			reader as unknown as { preparedContent: WeakSet<DomElement> }
+		const preparedContent = (
+			reader as unknown as { preparedContent: { has(element: object): boolean } }
 		).preparedContent;
-		expect(preparedScrollportElements.has(scrollportElement(16))).toBe(true);
+		expect(preparedContent.has(port(16))).toBe(true);
 		container.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
-		expect(scrollportElement(16).style.contentVisibility).toBe("hidden");
-		expect(preparedScrollportElements.has(scrollportElement(16))).toBe(false);
+		expect(port(16).style.contentVisibility).toBe("hidden");
+		expect(preparedContent.has(port(16))).toBe(false);
 		expect(callbacks.size).toBe(0);
 		for (let index = 0; index < 3; index++) {
 			frame();
 			idle();
-			expect(scrollportElement(16).style.contentVisibility).toBe("hidden");
+			expect(port(16).style.contentVisibility).toBe("hidden");
 		}
 		document.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
 		frame();
-		expect(scrollportElement(16).style.contentVisibility).toBe("hidden");
+		expect(port(16).style.contentVisibility).toBe("hidden");
 		idle();
-		expect(scrollportElement(16).style.contentVisibility).toBe("visible");
+		expect(port(16).style.contentVisibility).toBe("visible");
 	});
 
 	it("reverts the final uncommitted native idle write when input arrives", () => {
@@ -463,14 +449,14 @@ describe("retained content layout", () => {
 		reader.refreshPageContent([16]);
 		frame();
 		idle();
-		expect(scrollportElement(16).style.contentVisibility).toBe("visible");
+		expect(port(16).style.contentVisibility).toBe("visible");
 		container.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
-		expect(scrollportElement(16).style.contentVisibility).toBe("hidden");
+		expect(port(16).style.contentVisibility).toBe("hidden");
 		document.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
 		frame();
-		expect(scrollportElement(16).style.contentVisibility).toBe("hidden");
+		expect(port(16).style.contentVisibility).toBe("hidden");
 		idle();
-		expect(scrollportElement(16).style.contentVisibility).toBe("visible");
+		expect(port(16).style.contentVisibility).toBe("visible");
 	});
 
 	it.each(["wheel", "touchmove"] as const)(
@@ -481,7 +467,7 @@ describe("retained content layout", () => {
 			reader.refreshPageContent([16]);
 			frame();
 			idle();
-			expect(scrollportElement(16).style.contentVisibility).toBe("visible");
+			expect(port(16).style.contentVisibility).toBe("visible");
 			const input =
 				type === "touchmove"
 					? new TouchEvent(type, {
@@ -492,11 +478,11 @@ describe("retained content layout", () => {
 					: new WheelEvent(type, { bubbles: true, cancelable: true });
 			container.dispatchEvent(input);
 			expect(input.defaultPrevented).toBe(false);
-			expect(scrollportElement(16).style.contentVisibility).toBe("hidden");
+			expect(port(16).style.contentVisibility).toBe("hidden");
 			frame();
-			expect(scrollportElement(16).style.contentVisibility).toBe("hidden");
+			expect(port(16).style.contentVisibility).toBe("hidden");
 			idle();
-			expect(scrollportElement(16).style.contentVisibility).toBe("visible");
+			expect(port(16).style.contentVisibility).toBe("visible");
 		},
 	);
 
@@ -515,16 +501,16 @@ describe("retained content layout", () => {
 		frame();
 		expect(idleCallbacks.size).toBe(1);
 		idle();
-		expect(scrollportElement(19).style.contentVisibility).toBe("visible");
-		expect(scrollportElement(20).style.contentVisibility).toBe("hidden");
+		expect(port(19).style.contentVisibility).toBe("visible");
+		expect(port(20).style.contentVisibility).toBe("hidden");
 		container.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
-		expect(scrollportElement(19).style.contentVisibility).toBe("hidden");
+		expect(port(19).style.contentVisibility).toBe("hidden");
 		expect(idleCallbacks.size).toBe(0);
 		document.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
 		frame();
-		expect(scrollportElement(19).style.contentVisibility).toBe("hidden");
+		expect(port(19).style.contentVisibility).toBe("hidden");
 		idle();
-		expect(scrollportElement(19).style.contentVisibility).toBe("visible");
+		expect(port(19).style.contentVisibility).toBe("visible");
 	});
 
 	it("does not revert native idle preparation after its first rendering frame", () => {
@@ -533,11 +519,11 @@ describe("retained content layout", () => {
 		reader.refreshPageContent([16]);
 		frame();
 		idle();
-		expect(scrollportElement(16).style.contentVisibility).toBe("visible");
+		expect(port(16).style.contentVisibility).toBe("visible");
 		frame();
 		expect(callbacks.size).toBe(0);
 		container.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
-		expect(scrollportElement(16).style.contentVisibility).toBe("visible");
+		expect(port(16).style.contentVisibility).toBe("visible");
 	});
 
 	it("does not retract uncommitted layout that navigation has made required", () => {
@@ -546,10 +532,10 @@ describe("retained content layout", () => {
 		reader.refreshPageContent([16]);
 		frame();
 		idle();
-		expect(scrollportElement(16).style.contentVisibility).toBe("visible");
+		expect(port(16).style.contentVisibility).toBe("visible");
 		reader.jumpToPage(15);
 		container.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
-		expect(scrollportElement(16).style.contentVisibility).toBe("visible");
+		expect(port(16).style.contentVisibility).toBe("visible");
 	});
 
 	it("uses native idle periods during a non-input programmatic animation", async () => {
@@ -571,10 +557,10 @@ describe("retained content layout", () => {
 		expect(idleCallbacks.size).toBe(1);
 		idle();
 		expect(engine.activeFlips.size).toBe(1);
-		expect(scrollportElement(18).style.contentVisibility).toBe("visible");
+		expect(port(18).style.contentVisibility).toBe("visible");
 		finish();
 		await turning;
-		expect(scrollportElement(18).style.contentVisibility).toBe("visible");
+		expect(port(18).style.contentVisibility).toBe("visible");
 	});
 
 	it("holds native idle preparation for a manual drag and uses its release animation", async () => {
@@ -587,7 +573,7 @@ describe("retained content layout", () => {
 		frame();
 		idle();
 		expect(idleCallbacks.size).toBe(0);
-		expect(scrollportElement(18).style.contentVisibility).toBe("hidden");
+		expect(port(18).style.contentVisibility).toBe("hidden");
 		let finish!: () => void;
 		const animation = new Promise<void>((resolve) => {
 			finish = resolve;
@@ -598,7 +584,7 @@ describe("retained content layout", () => {
 		expect(idleCallbacks.size).toBe(1);
 		idle();
 		expect(engine.activeFlips.size).toBe(1);
-		expect(scrollportElement(18).style.contentVisibility).toBe("visible");
+		expect(port(18).style.contentVisibility).toBe("visible");
 		finish();
 		await animation;
 	});
@@ -611,14 +597,14 @@ describe("retained content layout", () => {
 		frame();
 		frame();
 		expect(requestIdle).not.toHaveBeenCalled();
-		expect(scrollportElement(16).style.contentVisibility).toBe("visible");
+		expect(port(16).style.contentVisibility).toBe("visible");
 	});
 
 	it("restores consumer accessibility and opacity values on promotion and teardown", () => {
 		pages[18].style.opacity = "0.6";
 		pages[18].setAttribute("inert", "kept");
 		pages[18].setAttribute("aria-hidden", "false");
-		scrollportElement(18).setAttribute("aria-hidden", "false");
+		port(18).setAttribute("aria-hidden", "false");
 		const reader = open();
 		expect(pages[18].getAttribute("aria-hidden")).toBe("true");
 		reader.jumpToPage(17);
@@ -628,8 +614,8 @@ describe("retained content layout", () => {
 		reader.jumpToPage(13);
 		reader.destroy();
 		expect(pages[18].getAttribute("aria-hidden")).toBe("false");
-		expect(scrollportElement(18).getAttribute("aria-hidden")).toBe("false");
-		expect(scrollportElement(18).hasAttribute("inert")).toBe(false);
+		expect(port(18).getAttribute("aria-hidden")).toBe("false");
+		expect(port(18).hasAttribute("inert")).toBe(false);
 		expect(container.querySelectorAll(".flipbook-layout-dormant")).toHaveLength(0);
 	});
 
@@ -649,16 +635,16 @@ describe("retained content layout", () => {
 	});
 
 	it("ignores invalid slots and leaves empty retained slots dormant", () => {
-		scrollportElement(16).firstElementChild?.replaceChildren();
+		port(16).firstElementChild?.replaceChildren();
 		const reader = open();
-		expect(scrollportElement(16).style.contentVisibility).toBe("hidden");
+		expect(port(16).style.contentVisibility).toBe("hidden");
 		reader.refreshPageContent([-1, 1000]);
 		reader.refreshPageContent([]);
-		expect(scrollportElement(16).style.contentVisibility).toBe("hidden");
-		scrollportElement(16).firstElementChild?.append(document.createTextNode("Materialized"));
+		expect(port(16).style.contentVisibility).toBe("hidden");
+		port(16).firstElementChild?.append(document.createTextNode("Materialized"));
 		reader.refreshPageContent([16]);
 		finishPreparation();
-		expect(scrollportElement(16).style.contentVisibility).toBe("visible");
+		expect(port(16).style.contentVisibility).toBe("visible");
 	});
 
 	it("lets keyboard input preempt background layout and ignores secondary pointers", () => {
@@ -667,13 +653,13 @@ describe("retained content layout", () => {
 		frame();
 		document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
 		frame();
-		expect(scrollportElement(16).style.contentVisibility).toBe("hidden");
+		expect(port(16).style.contentVisibility).toBe("hidden");
 		frame();
-		expect(scrollportElement(16).style.contentVisibility).toBe("visible");
+		expect(port(16).style.contentVisibility).toBe("visible");
 		reader.refreshPageContent([16]);
 		document.dispatchEvent(new MouseEvent("pointerdown", { button: 2 }));
 		finishPreparation();
-		expect(scrollportElement(16).style.contentVisibility).toBe("visible");
+		expect(port(16).style.contentVisibility).toBe("visible");
 		reader.refreshPageContent([16]);
 		const secondary = new MouseEvent("pointerdown", { button: 0 });
 		Object.defineProperty(secondary, "isPrimary", { value: false });
@@ -682,7 +668,7 @@ describe("retained content layout", () => {
 		Object.defineProperty(release, "isPrimary", { value: false });
 		document.dispatchEvent(release);
 		finishPreparation();
-		expect(scrollportElement(16).style.contentVisibility).toBe("visible");
+		expect(port(16).style.contentVisibility).toBe("visible");
 	});
 
 	it("notifies adapters only after the covered layout queue has drained", () => {
@@ -695,12 +681,12 @@ describe("retained content layout", () => {
 		reader.onPageContentPrepared(ready);
 		frame();
 		frame();
-		expect(scrollportElement(16).style.contentVisibility).toBe("visible");
-		expect(scrollportElement(18).style.contentVisibility).toBe("hidden");
+		expect(port(16).style.contentVisibility).toBe("visible");
+		expect(port(18).style.contentVisibility).toBe("hidden");
 		expect(ready).not.toHaveBeenCalled();
 		frame();
 		expect(ready).toHaveBeenCalledOnce();
-		expect(scrollportElement(18).style.contentVisibility).toBe("visible");
+		expect(port(18).style.contentVisibility).toBe("visible");
 	});
 
 	it("cancels a retired adapter subscription without dropping other listeners", () => {
@@ -786,9 +772,9 @@ describe("retained content layout", () => {
 		expect(reader.holdPreparedPageContent()).toBeUndefined();
 		release?.();
 		frame();
-		expect(scrollportElement(16).style.contentVisibility).toBe("hidden");
+		expect(port(16).style.contentVisibility).toBe("hidden");
 		frame();
-		expect(scrollportElement(16).style.contentVisibility).toBe("visible");
+		expect(port(16).style.contentVisibility).toBe("visible");
 		expect(ready).toHaveBeenCalledOnce();
 		release?.();
 		expect(callbacks.size).toBe(0);
@@ -832,8 +818,7 @@ describe("retained content layout", () => {
 			vi.stubGlobal(name, undefined);
 			const reader = open();
 			reader.refreshPageContent([16, 18]);
-			for (const index of [16, 18])
-				expect(scrollportElement(index).style.contentVisibility).toBe("visible");
+			for (const index of [16, 18]) expect(port(index).style.contentVisibility).toBe("visible");
 		},
 	);
 });
