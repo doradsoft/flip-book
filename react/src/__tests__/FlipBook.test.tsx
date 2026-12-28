@@ -51,6 +51,30 @@ function mockPageFrames() {
 	};
 }
 
+function mockPageIdle() {
+	const callbacks = new Map<number, IdleRequestCallback>();
+	let next = 0;
+	vi.stubGlobal("requestIdleCallback", function (this: unknown, callback: IdleRequestCallback) {
+		expect(this).toBe(window);
+		callbacks.set(++next, callback);
+		return next;
+	});
+	vi.stubGlobal("cancelIdleCallback", function (this: unknown, handle: number) {
+		expect(this).toBe(window);
+		callbacks.delete(handle);
+	});
+	return {
+		callbacks,
+		step: () =>
+			act(() => {
+				const pending = Array.from(callbacks.values());
+				callbacks.clear();
+				for (const callback of pending) callback({ didTimeout: false, timeRemaining: () => 10 });
+			}),
+		restore: () => vi.unstubAllGlobals(),
+	};
+}
+
 describe("FlipBook React Component", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -775,6 +799,144 @@ describe("FlipBook React Component", () => {
 			}
 		},
 	);
+
+	it("uses native idle periods to mount optional chapters during non-input animation", () => {
+		const queue = mockPageFrames();
+		const idle = mockPageIdle();
+		const rendered = render(
+			<FlipBook
+				pages={Array.from({ length: 30 }, (_, i) => `Idle animated ${i}`)}
+				leavesBuffer={0}
+				keepPageContentLayout
+			/>,
+		);
+		try {
+			const engine = mocked.instances[0];
+			for (let page = 0; page < 8; page++) {
+				queue.step();
+				idle.step();
+			}
+			expect(queue.frames.size).toBe(0);
+			expect(idle.callbacks.size).toBe(0);
+			const activity = engine.options.onLeafFlipActivity as (
+				index: number,
+				active: boolean,
+			) => void;
+			engine.currentPageIndex = 13;
+			act(() => {
+				activity(7, true);
+				(engine.options.onPageChanged as (index: number) => void)(13);
+			});
+			engine.refreshPageContent.mockClear();
+			expect(screen.queryByText("Idle animated 17")).toBeNull();
+			expect(queue.frames.size).toBe(1);
+			queue.step();
+			expect(idle.callbacks.size).toBe(1);
+			idle.step();
+			expect(engine.refreshPageContent).toHaveBeenCalledExactlyOnceWith([17]);
+			expect(screen.getByText("Idle animated 17")).toBeTruthy();
+			act(() => activity(7, false));
+		} finally {
+			rendered.unmount();
+			queue.restore();
+			idle.restore();
+		}
+	});
+
+	it("cancels native idle mounting for input and resumes during the release animation", () => {
+		const queue = mockPageFrames();
+		const idle = mockPageIdle();
+		const rendered = render(
+			<FlipBook
+				pages={Array.from({ length: 30 }, (_, i) => `Idle released ${i}`)}
+				leavesBuffer={0}
+				keepPageContentLayout
+			/>,
+		);
+		try {
+			const engine = mocked.instances[0];
+			for (let page = 0; page < 8; page++) {
+				queue.step();
+				idle.step();
+			}
+			engine.currentPageIndex = 13;
+			act(() => (engine.options.onPageChanged as (index: number) => void)(13));
+			engine.refreshPageContent.mockClear();
+			queue.step();
+			expect(idle.callbacks.size).toBe(1);
+			act(() =>
+				rendered.container.firstElementChild?.dispatchEvent(
+					new MouseEvent("pointerdown", { bubbles: true, button: 0 }),
+				),
+			);
+			expect(idle.callbacks.size).toBe(0);
+			const activity = engine.options.onLeafFlipActivity as (
+				index: number,
+				active: boolean,
+			) => void;
+			act(() => {
+				activity(7, true);
+				document.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
+			});
+			expect(screen.queryByText("Idle released 17")).toBeNull();
+			queue.step();
+			expect(engine.refreshPageContent).not.toHaveBeenCalled();
+			expect(idle.callbacks.size).toBe(1);
+			idle.step();
+			expect(engine.refreshPageContent).toHaveBeenCalledExactlyOnceWith([17]);
+			expect(screen.getByText("Idle released 17")).toBeTruthy();
+			act(() => activity(7, false));
+		} finally {
+			rendered.unmount();
+			queue.restore();
+			idle.restore();
+		}
+	});
+
+	it("ignores a stale native idle mount callback after input cancels it", () => {
+		const queue = mockPageFrames();
+		const idle = mockPageIdle();
+		const rendered = render(
+			<FlipBook
+				pages={Array.from({ length: 30 }, (_, i) => `Idle stale ${i}`)}
+				leavesBuffer={0}
+				keepPageContentLayout
+			/>,
+		);
+		try {
+			const engine = mocked.instances[0];
+			for (let page = 0; page < 8; page++) {
+				queue.step();
+				idle.step();
+			}
+			engine.currentPageIndex = 13;
+			act(() => (engine.options.onPageChanged as (index: number) => void)(13));
+			engine.refreshPageContent.mockClear();
+			queue.step();
+			const stale = Array.from(idle.callbacks.values());
+			expect(stale).toHaveLength(1);
+			act(() =>
+				rendered.container.firstElementChild?.dispatchEvent(
+					new MouseEvent("pointerdown", { bubbles: true, button: 0 }),
+				),
+			);
+			expect(idle.callbacks.size).toBe(0);
+			act(() => document.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 })));
+			act(() => {
+				for (const callback of stale) callback({ didTimeout: false, timeRemaining: () => 10 });
+			});
+			expect(engine.refreshPageContent).not.toHaveBeenCalled();
+			expect(screen.queryByText("Idle stale 17")).toBeNull();
+			queue.step();
+			idle.step();
+			expect(engine.refreshPageContent).toHaveBeenCalledExactlyOnceWith([17]);
+			expect(screen.getByText("Idle stale 17")).toBeTruthy();
+		} finally {
+			rendered.unmount();
+			queue.restore();
+			idle.restore();
+		}
+	});
 
 	it.each(["pointer", "animation"] as const)(
 		"cancels an already queued optional mount when a new %s interaction starts",

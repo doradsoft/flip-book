@@ -97,6 +97,32 @@ for (const direction of ["ltr", "rtl"] as const) {
 			await original.evaluate((element) => element === Reflect.get(window, "__retainedOriginal")),
 		).toBe(true);
 		expect(await original.boundingBox()).toEqual(before);
+		const preparedDuringAnimation = await page.evaluate(async () => {
+			const book = Reflect.get(window, "__retainedBook");
+			const port = document.querySelector(
+				'#retained-book [data-page-index="18"] > .flipbook-page-scrollport',
+			) as HTMLElement;
+			const animation: Promise<unknown> = book.flipNext();
+			book.refreshPageContent([18]);
+			const startedHidden = port.style.contentVisibility === "hidden";
+			const visibleDuringFlip = await new Promise<boolean>((resolve) => {
+				const check = () => {
+					if (port.style.contentVisibility === "visible") {
+						resolve(document.querySelector(".page--flipping") !== null);
+						return;
+					}
+					if (!document.querySelector(".page--flipping")) {
+						resolve(false);
+						return;
+					}
+					requestAnimationFrame(check);
+				};
+				requestAnimationFrame(check);
+			});
+			await animation;
+			return startedHidden && visibleDuringFlip;
+		});
+		expect(preparedDuringAnimation).toBe(true);
 		await page.evaluate(() => {
 			Reflect.get(window, "__retainedBook").destroy();
 			Reflect.deleteProperty(window, "__retainedBook");

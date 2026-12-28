@@ -112,6 +112,25 @@ function scrollportChild(page: HTMLElement): HTMLElement | undefined {
 	return child.classList.contains("flipbook-page-scrollport") ? child : undefined;
 }
 
+/** Native idle scheduling is input-aware; partial implementations fall back to frames. */
+function idlePreparationScheduler():
+	| {
+			request: (callback: IdleRequestCallback) => number;
+			cancel: (handle: number) => void;
+	  }
+	| undefined {
+	if (
+		typeof window === "undefined" ||
+		typeof window.requestIdleCallback !== "function" ||
+		typeof window.cancelIdleCallback !== "function"
+	)
+		return undefined;
+	return {
+		request: window.requestIdleCallback.bind(window),
+		cancel: window.cancelIdleCallback.bind(window),
+	};
+}
+
 /**
  * Core FlipBook class for creating realistic page-flip animations.
  *
@@ -178,8 +197,11 @@ class FlipBook {
 	private readonly pendingContentPreparation = new Set<HTMLElement>();
 	private readonly contentPreparationListeners = new Set<() => void>();
 	private readonly contentPreparationHolds = new Set<symbol>();
-	private contentPreparationFrame: number | undefined;
+	private readonly uncommittedContentPreparation = new Set<HTMLElement>();
+	private contentPreparationCommitFrame: number | undefined;
+	private cancelScheduledContentPreparation: (() => void) | undefined;
 	private contentPreparationGeneration = 0;
+	private currentRequiredContent: ReadonlySet<number> = new Set();
 	private preparedContent = new WeakSet<HTMLElement>();
 	private preparationDocument: Document | undefined;
 	private preparationPointerHeld = false;
@@ -887,7 +909,7 @@ class FlipBook {
 		this.preparedContent = new WeakSet();
 		this.bufferContentInitialized = false;
 		this.bookElement = bookElement as HTMLElement;
-		if (this.keepPageContentLayout) {
+		if (this.leavesBuffer !== undefined) {
 			this.preparationDocument = this.bookElement.ownerDocument;
 			this.preparationDocument.addEventListener(
 				"pointerdown",
@@ -895,6 +917,14 @@ class FlipBook {
 				true,
 			);
 			this.preparationDocument.addEventListener("keydown", this.deferPreparationForInput, true);
+			this.preparationDocument.addEventListener("wheel", this.deferPreparationForScrollInput, {
+				capture: true,
+				passive: true,
+			});
+			this.preparationDocument.addEventListener("touchmove", this.deferPreparationForScrollInput, {
+				capture: true,
+				passive: true,
+			});
 			this.preparationDocument.addEventListener("pointerup", this.releasePreparationInput, true);
 			this.preparationDocument.addEventListener(
 				"pointercancel",
@@ -1176,6 +1206,7 @@ class FlipBook {
 			return; // No buffer, or nothing to hide — all leaves stay visible
 		}
 		const plan = this.computeBufferVisibilityPlan(this.leavesBuffer);
+		this.currentRequiredContent = plan.requiredContent;
 		this.pendingContentPreparation.clear();
 		const canPrepareLater = this.canDeferContentPreparation(prepareSynchronously);
 		for (const index of this.bufferVisibilityTargets(plan, refreshedLeaves)) {
@@ -1487,6 +1518,42 @@ class FlipBook {
 		return plan.requiredContent.has(pageIndex);
 	}
 
+	/**
+	 * An idle write is vulnerable until the next animation frame starts. Input
+	 * dispatched before that frame can still retract the write before rendering
+	 * commits the expensive layout it invalidated.
+	 */
+	private trackUncommittedContentPreparation(scrollport: HTMLElement): void {
+		this.uncommittedContentPreparation.add(scrollport);
+		if (this.contentPreparationCommitFrame !== undefined) return;
+		this.contentPreparationCommitFrame = requestAnimationFrame(() => {
+			this.contentPreparationCommitFrame = undefined;
+			this.uncommittedContentPreparation.clear();
+		});
+	}
+
+	private clearUncommittedContentPreparation(): void {
+		if (this.contentPreparationCommitFrame !== undefined) {
+			cancelAnimationFrame(this.contentPreparationCommitFrame);
+			this.contentPreparationCommitFrame = undefined;
+		}
+		this.uncommittedContentPreparation.clear();
+	}
+
+	private revertUncommittedContentPreparation(): void {
+		if (this.uncommittedContentPreparation.size === 0) return;
+		const uncommitted = Array.from(this.uncommittedContentPreparation);
+		this.clearUncommittedContentPreparation();
+		for (const scrollport of uncommitted) {
+			const page = scrollport.parentElement;
+			const pageIndex = page instanceof HTMLElement ? Number(page.dataset.pageIndex) : NaN;
+			if (this.currentRequiredContent.has(pageIndex)) continue;
+			if (!scrollport.isConnected || scrollport.style.contentVisibility !== "visible") continue;
+			this.hideScrollportContent(scrollport);
+			this.pendingContentPreparation.add(scrollport);
+		}
+	}
+
 	private hideScrollportContent(scrollport: HTMLElement): void {
 		if (scrollport.style.contentVisibility !== "hidden")
 			scrollport.style.contentVisibility = "hidden";
@@ -1637,15 +1704,22 @@ class FlipBook {
 		this.scheduleContentPreparation();
 	};
 
-	private deferPreparationForInput = (): void => {
-		this.cancelHoverUpdates();
+	private deferContentPreparation(): void {
+		this.revertUncommittedContentPreparation();
 		if (this.pendingContentPreparation.size === 0) return;
 		this.contentPreparationGeneration++;
-		if (this.contentPreparationFrame !== undefined) {
-			cancelAnimationFrame(this.contentPreparationFrame);
-			this.contentPreparationFrame = undefined;
-		}
+		this.cancelScheduledContentPreparation?.();
+		this.cancelScheduledContentPreparation = undefined;
 		this.scheduleContentPreparation();
+	}
+
+	private deferPreparationForInput = (): void => {
+		this.cancelHoverUpdates();
+		this.deferContentPreparation();
+	};
+
+	private deferPreparationForScrollInput = (): void => {
+		this.deferContentPreparation();
 	};
 
 	private unwatchPreparationInput(): void {
@@ -1655,6 +1729,16 @@ class FlipBook {
 			true,
 		);
 		this.preparationDocument?.removeEventListener("keydown", this.deferPreparationForInput, true);
+		this.preparationDocument?.removeEventListener(
+			"wheel",
+			this.deferPreparationForScrollInput,
+			true,
+		);
+		this.preparationDocument?.removeEventListener(
+			"touchmove",
+			this.deferPreparationForScrollInput,
+			true,
+		);
 		this.preparationDocument?.removeEventListener("pointerup", this.releasePreparationInput, true);
 		this.preparationDocument?.removeEventListener(
 			"pointercancel",
@@ -1671,10 +1755,9 @@ class FlipBook {
 
 	private cancelContentPreparation(): void {
 		this.contentPreparationGeneration++;
-		if (this.contentPreparationFrame !== undefined) {
-			cancelAnimationFrame(this.contentPreparationFrame);
-			this.contentPreparationFrame = undefined;
-		}
+		this.cancelScheduledContentPreparation?.();
+		this.cancelScheduledContentPreparation = undefined;
+		this.clearUncommittedContentPreparation();
 		this.pendingContentPreparation.clear();
 		this.finishContentPreparation();
 	}
@@ -1694,52 +1777,91 @@ class FlipBook {
 		return distance || rightIndex - leftIndex;
 	}
 
+	private contentPreparationInputActive(): boolean {
+		return this.preparationPointerHeld || this.isDragging || this.currentManualFlip !== undefined;
+	}
+
+	private contentPreparationBlocked(idleScheduling: boolean): boolean {
+		return (
+			this.contentPreparationInputActive() ||
+			this.contentPreparationHolds.size > 0 ||
+			// Without native idle scheduling there is no input-aware point inside
+			// an animation, so keep the conservative animation gate on the frame path.
+			(!idleScheduling && this.activeFlips.size > 0)
+		);
+	}
+
 	private scheduleContentPreparation(): void {
 		if (this.contentPreparationHolds.size > 0) return;
 		if (this.pendingContentPreparation.size === 0) {
 			this.cancelContentPreparation();
 			return;
 		}
-		// Required faces are already ready. Optional layout must not compete
-		// with programmatic or release animations after the pointer is lifted.
-		if (
-			this.preparationPointerHeld ||
-			this.activeFlips.size > 0 ||
-			this.contentPreparationFrame !== undefined
-		)
-			return;
+		const idleScheduler = idlePreparationScheduler();
+		if (this.contentPreparationBlocked(idleScheduler !== undefined)) return;
+		if (this.cancelScheduledContentPreparation) return;
 		const generation = this.contentPreparationGeneration;
+		const useIdleScheduler = idleScheduler !== undefined;
+		let frameId: number | undefined;
+		let idleId: number | undefined;
+		const cancelScheduled = () => {
+			if (frameId !== undefined) cancelAnimationFrame(frameId);
+			if (idleId !== undefined && idleScheduler) idleScheduler.cancel(idleId);
+			frameId = undefined;
+			idleId = undefined;
+		};
+		this.cancelScheduledContentPreparation = cancelScheduled;
+		const stopScheduling = () => {
+			frameId = undefined;
+			idleId = undefined;
+			if (this.cancelScheduledContentPreparation === cancelScheduled) {
+				this.cancelScheduledContentPreparation = undefined;
+			}
+		};
 		const prepare = () => {
+			frameId = undefined;
+			idleId = undefined;
 			if (generation !== this.contentPreparationGeneration) return;
-			this.contentPreparationFrame = undefined;
-			if (
-				this.preparationPointerHeld ||
-				this.activeFlips.size > 0 ||
-				this.contentPreparationHolds.size > 0
-			)
+			if (this.contentPreparationBlocked(useIdleScheduler)) {
+				stopScheduling();
 				return;
+			}
 			const content = Array.from(this.pendingContentPreparation).sort((left, right) =>
 				this.compareContentPreparation(left, right),
 			)[0];
 			if (content) {
 				this.pendingContentPreparation.delete(content);
 				if (content.isConnected) {
+					const visibilityBefore = content.style.contentVisibility;
 					content.style.contentVisibility = "visible";
+					if (idleScheduler && visibilityBefore !== "visible")
+						this.trackUncommittedContentPreparation(content);
 					if (this.keepPageContentLayout) this.preparedContent.add(content);
 				}
 			}
 			if (this.pendingContentPreparation.size > 0) {
-				this.contentPreparationFrame = requestAnimationFrame(prepare);
+				if (idleScheduler) idleId = idleScheduler.request(prepare);
+				else frameId = requestAnimationFrame(prepare);
 			} else {
+				stopScheduling();
 				this.finishContentPreparation();
 			}
 		};
 		// Let the critical paper pose paint before laying out a covered neighbor.
-		// Each later frame prepares one page, rather than invalidating several
-		// complete scripture trees in the first drag or consecutive-turn frame.
-		this.contentPreparationFrame = requestAnimationFrame(() => {
+		// Native idle callbacks then start only after that paint and while the
+		// browser has no input or other runnable high-priority task. Their idle
+		// periods also occur between animation frames, so release/programmatic
+		// turns can use genuine slack instead of starting layout at settlement.
+		// Each idle period or fallback frame still prepares at most one page.
+		frameId = requestAnimationFrame(() => {
+			frameId = undefined;
 			if (generation !== this.contentPreparationGeneration) return;
-			this.contentPreparationFrame = requestAnimationFrame(prepare);
+			if (this.contentPreparationBlocked(useIdleScheduler)) {
+				stopScheduling();
+				return;
+			}
+			if (idleScheduler) idleId = idleScheduler.request(prepare);
+			else frameId = requestAnimationFrame(prepare);
 		});
 	}
 
@@ -2168,13 +2290,16 @@ class FlipBook {
 				return;
 		}
 
-		// Mark as auto-flip and reset pending state
+		// Mark as auto-flip and reset pending state.
 		flipState.isDuringAutoFlip = true;
 		this.pendingFlipDirection = FlipDirection.None;
 		this.pendingFlipStartingPos = 0;
 		this.pendingFlipStartingClientX = undefined;
 		this.pendingFlipStartingY = undefined;
 		this.isDragging = false;
+		// Input no longer holds the sheet, so idle-capable scheduling may use
+		// slack in the release animation.
+		this.scheduleContentPreparation();
 
 		const targetPageIndex = Math.max(0, 2 * flipState.leaf.index + (flipTo === 1 ? 1 : -1));
 		const direction: PageFlipDirection = flipTo === 1 ? "forward" : "backward";
