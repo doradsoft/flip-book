@@ -191,6 +191,31 @@ export class Leaf {
 		if (render) this.applyTransform(this.flipPosition);
 	}
 
+	/** Promote the moving paper before a flip or renderer warm-up. */
+	prepareFlipRenderer(markFlipping = false): void {
+		// Prepare the paper's moving clip mask alongside its existing layer.
+		// The original content and rigid-cover rendering remain unchanged.
+		const willChange = this.getPaperSize() ? "transform, clip-path" : "transform";
+		for (const page of this.pages) {
+			if (!page) continue;
+			page.style.willChange = willChange;
+			if (markFlipping && this.bookProperties.snapshotDuringFlip) {
+				page.classList.add("page--flipping");
+			}
+		}
+	}
+
+	/** Release a renderer promotion after the moving pose is no longer needed. */
+	releaseFlipRenderer(): void {
+		for (const page of this.pages) {
+			if (!page) continue;
+			page.style.willChange = "";
+			if (this.bookProperties.snapshotDuringFlip) {
+				page.classList.remove("page--flipping");
+			}
+		}
+	}
+
 	/**
 	 * Signal that a flip interaction is starting (drag or animation).
 	 * Ref-counted: the snapshot class is added on the first call and
@@ -202,16 +227,7 @@ export class Leaf {
 		this.flipRefCount++;
 		if (this.flipRefCount !== 1) return; // already promoted
 		this.onBeforeFlip?.();
-		// Prepare the paper's moving clip mask alongside its existing layer.
-		// The original content and rigid-cover rendering remain unchanged.
-		const willChange = this.getPaperSize() ? "transform, clip-path" : "transform";
-		for (const page of this.pages) {
-			if (!page) continue;
-			page.style.willChange = willChange;
-			if (this.bookProperties.snapshotDuringFlip) {
-				page.classList.add("page--flipping");
-			}
-		}
+		this.prepareFlipRenderer(true);
 	}
 
 	/**
@@ -227,13 +243,7 @@ export class Leaf {
 			this.foldOrigin = 0.75;
 			this.foldPointer = this.foldOrigin;
 		}
-		for (const page of this.pages) {
-			if (!page) continue;
-			page.style.willChange = "";
-			if (this.bookProperties.snapshotDuringFlip) {
-				page.classList.remove("page--flipping");
-			}
-		}
+		this.releaseFlipRenderer();
 		if (wasFlipping) this.onAfterFlip?.();
 	}
 

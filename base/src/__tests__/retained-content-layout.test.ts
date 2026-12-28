@@ -62,6 +62,20 @@ describe("retained content layout", () => {
 		return book;
 	}
 
+	function openWithRunway(leavesBuffer: number | undefined = 0) {
+		book = new FlipBook({
+			pagesCount: pages.length,
+			initialTurnedLeaves: [0, 1, 2, 3, 4, 5, 6],
+			leavesBuffer,
+			keepPageContentLayout: true,
+			preparedTurnRunwayLeaves: 4,
+			coverPageIndices: "auto",
+			enableHistory: false,
+		});
+		book.render(container);
+		return book;
+	}
+
 	function port(index: number) {
 		const element = pages.at(index)?.firstElementChild;
 		if (!(element instanceof HTMLElement)) throw new Error("missing scrollport");
@@ -111,6 +125,54 @@ describe("retained content layout", () => {
 		expect(callbacks.size).toBe(0);
 		expect(idleCallbacks.size).toBe(0);
 	}
+
+	it("warms boundary paper before reporting navigation preparation", () => {
+		const reader = openWithRunway(undefined);
+		const ready = vi.fn();
+		reader.onPageContentPrepared(ready);
+		expect(pages[14].style.willChange).toBe("transform, clip-path");
+		expect(pages[14].classList.contains("page--flipping")).toBe(true);
+		expect(pages[14].style.clipPath).toBe("");
+		expect(ready).not.toHaveBeenCalled();
+		frame();
+		expect(pages[14].style.clipPath).toBe("");
+		expect(ready).not.toHaveBeenCalled();
+		frame();
+		expect(pages[14].style.clipPath).toContain("polygon");
+		expect(pages[12].style.clipPath).toContain("polygon");
+		expect(ready).not.toHaveBeenCalled();
+		frame();
+		expect(pages[14].style.clipPath).toBe("");
+		expect(pages[14].style.willChange).toBe("transform, clip-path");
+		expect(ready).not.toHaveBeenCalled();
+		frame();
+		expect(pages[14].style.willChange).toBe("");
+		expect(pages[14].classList.contains("page--flipping")).toBe(false);
+		expect(pages[12].style.clipPath).toBe("");
+		expect(ready).toHaveBeenCalledOnce();
+	});
+
+	it("restores the current leaf position when navigation changes during warm-up", () => {
+		const reader = openWithRunway(undefined);
+		reader.jumpToPage(23);
+		const turnedTransform = pages[14].style.transform;
+		for (let index = 0; index < 4; index++) frame();
+		expect(pages[14].style.transform).toBe(turnedTransform);
+		expect(pages[14].style.clipPath).toBe("");
+		expect(pages[14].style.willChange).toBe("");
+	});
+
+	it("restores boundary paper when destroyed during renderer warm-up", () => {
+		const reader = openWithRunway(undefined);
+		frame();
+		frame();
+		expect(pages[14].style.clipPath).toContain("polygon");
+		reader.destroy();
+		expect(pages[14].style.clipPath).toBe("");
+		expect(pages[14].style.willChange).toBe("");
+		expect(pages[14].classList.contains("page--flipping")).toBe(false);
+		book = undefined;
+	});
 
 	it("retains nearby text layout without exposing covered content to input or accessibility", () => {
 		open();
@@ -259,7 +321,9 @@ describe("retained content layout", () => {
 		const reader = open();
 		const finish: (() => void)[] = [];
 		for (const index of [7, 8]) {
-			vi.spyOn(getFlipBookInternals(reader).leaves[index], "flipToPosition").mockImplementation(
+			const leaf = getFlipBookInternals(reader).leaves.at(index);
+			if (!leaf) throw new Error(`Missing test leaf ${index}`);
+			vi.spyOn(leaf, "flipToPosition").mockImplementation(
 				() =>
 					new Promise<void>((resolve) => {
 						finish.push(resolve);

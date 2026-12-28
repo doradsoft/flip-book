@@ -32,6 +32,8 @@ const EDGE_ZONE_RATIO = 0.18;
 const HOVER_STRENGTH_MAX = 0.12;
 /** Throttle interval for mouse move handler in ms */
 const MOUSE_MOVE_THROTTLE_MS = 16;
+/** A subpixel boundary-leaf fold that exercises the same compositor path as a real turn. */
+const NAVIGATION_RENDERER_WARMUP_POSITION = 0.002;
 const historyOwnerEpoch = Date.now().toString(36);
 let nextHistoryOwner = 0;
 /**
@@ -76,11 +78,20 @@ interface BufferVisibilityPlan {
 	nextVisibilityLeaves: Set<number> | undefined;
 }
 
+type DomElement = HTMLElement;
+
 /** Per-leaf visibility outcome shared by the page and scrollport passes. */
 interface LeafVisibilityFlags {
 	visible: boolean;
 	retainLayout: boolean;
 	isCoverLeaf: boolean;
+}
+
+/** One boundary leaf folded imperceptibly while navigation input is still closed. */
+interface NavigationRendererWarmup {
+	poses: { leaf: Leaf; warmupPosition: number }[];
+	frame: number | undefined;
+	step: number;
 }
 
 /** Expose the two pages either side of a face so neighbors stay rendered. */
@@ -205,6 +216,8 @@ class FlipBook {
 	private preparedContent = new WeakSet<HTMLElement>();
 	private preparationDocument: Document | undefined;
 	private preparationPointerHeld = false;
+	private navigationRendererWarmup: NavigationRendererWarmup | undefined;
+	private navigationRendererWarmupComplete = true;
 	private readonly contentMasks = new Map<
 		HTMLElement,
 		{ opacity: string; priority: string; inert: string | null; ariaHidden: string | null }
@@ -904,12 +917,14 @@ class FlipBook {
 		this.cancelHoverUpdates();
 		this.cancelPendingManualPose();
 		this.contentPreparationHolds.clear();
+		this.cancelNavigationRendererWarmup();
 		this.cancelContentPreparation();
+		this.navigationRendererWarmupComplete = this.preparedTurnRunwayLeaves == null;
 		this.unwatchPreparationInput();
 		this.restoreContentMasks();
 		this.preparedContent = new WeakSet();
 		this.bufferContentInitialized = false;
-		this.bookElement = bookElement as HTMLElement;
+		this.bookElement = bookElement as DomElement;
 		if (this.leavesBuffer !== undefined) {
 			this.preparationDocument = this.bookElement.ownerDocument;
 			this.preparationDocument.addEventListener(
@@ -947,7 +962,7 @@ class FlipBook {
 		if (!pageElements.length) {
 			throw new Error("No pages found in flipbook");
 		}
-		this.pageElements = Array.from(pageElements) as HTMLElement[];
+		this.pageElements = Array.from(pageElements) as DomElement[];
 		for (const page of this.pageElements) {
 			page.addEventListener("pointerdown", this.handlePageMouseDown);
 			page.addEventListener("mousedown", this.handlePageMouseDown);
@@ -1193,6 +1208,7 @@ class FlipBook {
 			this._boundPopstate = this.handlePopstate.bind(this);
 			window.addEventListener("popstate", this._boundPopstate, true);
 		}
+		this.startNavigationRendererWarmup();
 	}
 
 	/**
@@ -1625,9 +1641,13 @@ class FlipBook {
 		this.updateLeavesBufferVisibility(refreshedLeaves);
 	}
 
-	/** Run once covered layout settles or is cancelled; returns a listener cleanup. */
+	/** Run once covered layout and the navigation renderer warm-up settle or are cancelled. */
 	onPageContentPrepared(ready: () => void): () => void {
-		if (this.pendingContentPreparation.size === 0 && this.contentPreparationHolds.size === 0) {
+		if (
+			this.pendingContentPreparation.size === 0 &&
+			this.contentPreparationHolds.size === 0 &&
+			this.navigationRendererWarmupComplete
+		) {
 			ready();
 			return () => undefined;
 		}
@@ -1649,7 +1669,122 @@ class FlipBook {
 		};
 	}
 
+	private navigationRendererWarmupPose(
+		leaf: Leaf | undefined,
+	): NavigationRendererWarmup["poses"][number] | undefined {
+		if (!leaf?.pages.some(hasVisibleBox)) return undefined;
+		const position = leaf.flipPosition;
+		const warmupPosition =
+			position === 0
+				? NAVIGATION_RENDERER_WARMUP_POSITION
+				: position === 1
+					? 1 - NAVIGATION_RENDERER_WARMUP_POSITION
+					: undefined;
+		if (warmupPosition === undefined) return undefined;
+		leaf.prepareFlipRenderer(true);
+		return { leaf, warmupPosition };
+	}
+
+	/**
+	 * Exercise the folded-paper compositor path before opening navigation input.
+	 * The first use of that path can otherwise block presentation for well over
+	 * a frame even though layout and content are already prepared.
+	 */
+	private startNavigationRendererWarmup(): void {
+		if (this.navigationRendererWarmupComplete || this.navigationRendererWarmup) return;
+		if (typeof requestAnimationFrame !== "function" || typeof cancelAnimationFrame !== "function") {
+			this.navigationRendererWarmupComplete = true;
+			return;
+		}
+		const boundaryLeaves = new Set(this.currentOrTurningLeaves);
+		const poses: NavigationRendererWarmup["poses"] = [];
+		for (const leaf of boundaryLeaves) {
+			const pose = this.navigationRendererWarmupPose(leaf);
+			if (pose) poses.push(pose);
+		}
+		if (poses.length === 0) {
+			this.navigationRendererWarmupComplete = true;
+			return;
+		}
+		const warmup: NavigationRendererWarmup = {
+			poses,
+			frame: undefined,
+			step: 0,
+		};
+		this.navigationRendererWarmup = warmup;
+		this.scheduleNavigationRendererWarmupFrame(warmup);
+	}
+
+	private scheduleNavigationRendererWarmupFrame(warmup: NavigationRendererWarmup): void {
+		warmup.frame = requestAnimationFrame(() => {
+			if (this.navigationRendererWarmup !== warmup) return;
+			warmup.frame = undefined;
+			if (warmup.step === 0) {
+				// Let the flat, promoted paper paint before folding it. Consumers can
+				// flatten resting paper and switch back to the flip's compositing path
+				// as soon as its flipping marker appears; commit that state before the
+				// clip narrows the paper, just as a real drag does before movement.
+				warmup.step = 1;
+				this.scheduleNavigationRendererWarmupFrame(warmup);
+				return;
+			}
+			if (warmup.step === 1) {
+				for (const { leaf, warmupPosition } of warmup.poses) {
+					if (!leaf.isFlipping) leaf.applyTransform(warmupPosition);
+				}
+				warmup.step = 2;
+				this.scheduleNavigationRendererWarmupFrame(warmup);
+				return;
+			}
+			if (warmup.step === 2) {
+				this.restoreNavigationRendererWarmup(warmup, false);
+				warmup.step = 3;
+				this.scheduleNavigationRendererWarmupFrame(warmup);
+				return;
+			}
+			this.completeNavigationRendererWarmup(warmup);
+		});
+	}
+
+	private restoreNavigationRendererWarmup(
+		warmup: NavigationRendererWarmup,
+		releaseRenderer: boolean,
+	): void {
+		for (const { leaf } of warmup.poses) {
+			// A real flip owns the leaf if one somehow started during warm-up. Its
+			// matching endFlip releases the shared renderer promotion instead.
+			if (leaf.isFlipping) continue;
+			this.applyLeafTransform(leaf, leaf.flipPosition);
+			if (releaseRenderer) leaf.releaseFlipRenderer();
+		}
+	}
+
+	private completeNavigationRendererWarmup(warmup: NavigationRendererWarmup): void {
+		if (this.navigationRendererWarmup !== warmup) return;
+		this.restoreNavigationRendererWarmup(warmup, true);
+		this.navigationRendererWarmup = undefined;
+		this.navigationRendererWarmupComplete = true;
+		this.finishContentPreparation();
+	}
+
+	private cancelNavigationRendererWarmup(): void {
+		const warmup = this.navigationRendererWarmup;
+		this.navigationRendererWarmupComplete = true;
+		if (warmup) {
+			if (warmup.frame !== undefined) cancelAnimationFrame(warmup.frame);
+			this.navigationRendererWarmup = undefined;
+			this.restoreNavigationRendererWarmup(warmup, true);
+		}
+		this.finishContentPreparation();
+	}
+
 	private finishContentPreparation(): void {
+		if (
+			this.pendingContentPreparation.size > 0 ||
+			this.contentPreparationHolds.size > 0 ||
+			!this.navigationRendererWarmupComplete
+		)
+			return;
 		const listeners = Array.from(this.contentPreparationListeners);
 		this.contentPreparationListeners.clear();
 		for (const ready of listeners) ready();
@@ -2864,6 +2999,7 @@ class FlipBook {
 		this.cancelHoverUpdates();
 		this.cancelPendingManualPose();
 		this.contentPreparationHolds.clear();
+		this.cancelNavigationRendererWarmup();
 		this.cancelContentPreparation();
 		this.unwatchPreparationInput();
 		this.restoreContentMasks();

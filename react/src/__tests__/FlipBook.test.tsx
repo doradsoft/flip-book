@@ -473,6 +473,39 @@ describe("FlipBook React Component", () => {
 		}
 	});
 
+	it("uses native idle callbacks for runway mounting without opening input early", () => {
+		const queue = mockPageFrames();
+		const idle = mockPageIdle();
+		const ref = createRef<FlipBookHandle>();
+		const rendered = render(
+			<FlipBook
+				ref={ref}
+				pages={Array.from({ length: 30 }, (_, index) => `Idle runway ${index}`)}
+				leavesBuffer={0}
+				keepPageContentLayout
+				preparedTurnRunwayLeaves={4}
+			/>,
+		);
+		try {
+			expect(ref.current?.isNavigationInputReady?.()).toBe(false);
+			for (let page = 4; page <= 9; page++) {
+				queue.step();
+				expect(idle.callbacks.size).toBe(1);
+				idle.step();
+				expect(screen.getByText(`Idle runway ${page}`)).toBeTruthy();
+				expect(ref.current?.isNavigationInputReady?.()).toBe(false);
+			}
+			queue.step();
+			expect(ref.current?.isNavigationInputReady?.()).toBe(false);
+			queue.step();
+			expect(ref.current?.isNavigationInputReady?.()).toBe(true);
+		} finally {
+			rendered.unmount();
+			queue.restore();
+			idle.restore();
+		}
+	});
+
 	it("keeps navigation input unready until the explicit turn runway mounts and commits", () => {
 		const queue = mockPageFrames();
 		const ref = createRef<FlipBookHandle>();
