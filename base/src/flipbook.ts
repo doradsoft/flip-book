@@ -1732,7 +1732,7 @@ class FlipBook {
 			}
 			if (warmup.step === 1) {
 				for (const { leaf, warmupPosition } of warmup.poses) {
-					if (!leaf.isFlipping) leaf.applyTransform(warmupPosition, warmupPosition);
+					if (!leaf.isFlipping) leaf.applyRendererWarmupTransform(warmupPosition);
 				}
 				warmup.step = 2;
 				this.scheduleNavigationRendererWarmupFrame(warmup);

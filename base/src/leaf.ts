@@ -40,6 +40,7 @@ export class Leaf {
 	private lastTransformHeight = 0;
 	private lastTransformPosition = 0;
 	private lastRestingPosition = 0;
+	private transformProgressOverride: number | undefined;
 	private lastTransformFold: PageFold | undefined;
 	private lastBackwardPreview = false;
 	private currentAnimation: Promise<void> | null = null;
@@ -344,7 +345,17 @@ export class Leaf {
 		return throttle(1, this.flipToPosition.bind(this))(flipPosition, velocity);
 	}
 
-	applyTransform(position: number, turnProgress?: number): void {
+	applyRendererWarmupTransform(position: number): void {
+		const previous = this.transformProgressOverride;
+		this.transformProgressOverride = position;
+		try {
+			this.applyTransform(position);
+		} finally {
+			this.transformProgressOverride = previous;
+		}
+	}
+
+	applyTransform(position: number): void {
 		const clampedPosition = Math.max(0, Math.min(1, position));
 		const { pageShadow } = this.bookProperties;
 		const isVertical = this.bookProperties.flipAxis === "vertical";
@@ -375,20 +386,13 @@ export class Leaf {
 			this.manualFoldPoint = { x: fold.destination.x / width, y: fold.destination.y / height };
 			this.updatePosition((1 - this.manualFoldPoint.x) / 2);
 			if (this.flipPosition > 0 && this.flipPosition < 1) {
-				this.applyPaperFold(width, height, this.flipPosition, fold, false, turnProgress);
+				this.applyPaperFold(width, height, this.flipPosition, fold);
 				return;
 			}
 		}
 		const usePaperFold = !isVertical && paperSize && previewPosition > 0 && previewPosition < 1;
 		if (usePaperFold) {
-			this.applyPaperFold(
-				width,
-				height,
-				previewPosition,
-				undefined,
-				clampedPosition === 1,
-				turnProgress,
-			);
+			this.applyPaperFold(width, height, previewPosition, undefined, clampedPosition === 1);
 			return;
 		}
 
@@ -459,7 +463,7 @@ export class Leaf {
 				page.style.setProperty("--inner-shadow-edge", edge);
 			}
 		});
-		this.reportTransform(width, height, clampedPosition, undefined, false, turnProgress);
+		this.reportTransform(width, height, clampedPosition);
 	}
 
 	private reportTransform(
@@ -468,12 +472,11 @@ export class Leaf {
 		position: number,
 		fold?: PageFold,
 		backwardPreview = false,
-		restingPosition?: number,
 	): void {
 		this.lastTransformWidth = width;
 		this.lastTransformHeight = height;
 		this.lastTransformPosition = position;
-		this.lastRestingPosition = restingPosition ?? this.flipPosition;
+		this.lastRestingPosition = this.transformProgressOverride ?? this.flipPosition;
 		this.lastTransformFold = fold;
 		this.lastBackwardPreview = backwardPreview;
 		this.wrappedTransformFrame = undefined;
@@ -526,7 +529,6 @@ export class Leaf {
 		position: number,
 		manualFold?: PageFold,
 		backwardPreview = false,
-		restingPosition?: number,
 	): void {
 		const fold =
 			manualFold ??
@@ -588,7 +590,7 @@ export class Leaf {
 				);
 			}
 		}
-		this.reportTransform(width, height, position, fold, backwardPreview, restingPosition);
+		this.reportTransform(width, height, position, fold, backwardPreview);
 	}
 
 	private applyCreaseShading(
