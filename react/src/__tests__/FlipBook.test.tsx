@@ -546,10 +546,12 @@ describe("FlipBook React Component", () => {
 			</>,
 		);
 		try {
-			const nextButton = screen.getByRole("button", { name: "Next page" }) as HTMLButtonElement;
-			const indicator = screen.getByRole("textbox", { name: "Go to page" }) as HTMLInputElement;
-			expect(nextButton.disabled).toBe(true);
-			expect(indicator.disabled).toBe(true);
+			const nextDisabled = () =>
+				screen.getByRole("button", { name: "Next page" }).hasAttribute("disabled");
+			const indicatorDisabled = () =>
+				screen.getByRole("textbox", { name: "Go to page" }).hasAttribute("disabled");
+			expect(nextDisabled()).toBe(true);
+			expect(indicatorDisabled()).toBe(true);
 			for (let page = 4; page <= 9; page++) {
 				queue.step();
 				queue.step();
@@ -557,16 +559,12 @@ describe("FlipBook React Component", () => {
 			queue.step();
 			queue.step();
 			expect(ref.current?.isNavigationInputReady?.()).toBe(true);
-			expect(nextButton.disabled).toBe(true);
+			expect(nextDisabled()).toBe(true);
 			act(() => {
 				vi.advanceTimersByTime(200);
 			});
-			expect(
-				(screen.getByRole("button", { name: "Next page" }) as HTMLButtonElement).disabled,
-			).toBe(false);
-			expect(
-				(screen.getByRole("textbox", { name: "Go to page" }) as HTMLInputElement).disabled,
-			).toBe(false);
+			expect(nextDisabled()).toBe(false);
+			expect(indicatorDisabled()).toBe(false);
 		} finally {
 			rendered.unmount();
 			queue.restore();

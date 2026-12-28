@@ -45,6 +45,32 @@ interface BookmarkSlot {
 // Server rendering has no native handlers and must not run a layout effect.
 const usePageMountEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
+function addCoverPageIndices(
+	mounted: Set<number>,
+	coverIndicesSet: ReadonlySet<number>,
+	totalPages: number,
+): void {
+	for (const index of coverIndicesSet) {
+		mounted.add(index);
+		const partner = index % 2 === 0 ? index + 1 : index - 1;
+		if (partner >= 0 && partner < totalPages) mounted.add(partner);
+	}
+}
+
+function addInflightPageIndices(
+	mounted: Set<number>,
+	inflightLeaves: ReadonlySet<number>,
+	totalPages: number,
+	keepPageContentLayout: boolean,
+): void {
+	for (const leaf of inflightLeaves) {
+		const first = leaf * 2 - (keepPageContentLayout ? 1 : 0);
+		const last = leaf * 2 + (keepPageContentLayout ? 2 : 1);
+		for (let index = Math.max(0, first); index <= Math.min(last, totalPages - 1); index++)
+			mounted.add(index);
+	}
+}
+
 /** Bookmark updates must not reconcile the surrounding scripture/page tree. */
 const BookmarkPortals = memo(function BookmarkPortals({
 	bookmarkProvider,
@@ -821,17 +847,13 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 		const desiredPageIndices = turnRunwayPageIndices
 			? (() => {
 					const mounted = new Set(turnRunwayPageIndices);
-					for (const index of coverIndicesSet) {
-						mounted.add(index);
-						const partner = index % 2 === 0 ? index + 1 : index - 1;
-						if (partner >= 0 && partner < totalPages) mounted.add(partner);
-					}
-					for (const leaf of inflightLeavesRef.current) {
-						const first = leaf * 2 - (keepPageContentLayout ? 1 : 0);
-						const last = leaf * 2 + (keepPageContentLayout ? 2 : 1);
-						for (let index = Math.max(0, first); index <= Math.min(last, totalPages - 1); index++)
-							mounted.add(index);
-					}
+					addCoverPageIndices(mounted, coverIndicesSet, totalPages);
+					addInflightPageIndices(
+						mounted,
+						inflightLeavesRef.current,
+						totalPages,
+						keepPageContentLayout,
+					);
 					return mounted;
 				})()
 			: undefined;
