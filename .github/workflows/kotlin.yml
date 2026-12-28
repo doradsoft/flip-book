@@ -45,7 +45,10 @@ jobs:
           PY
 
       - name: Verify Android line coverage
-        run: python3 coverage.py
+        run: |
+          python3 -m pip install --target "$RUNNER_TEMP/coverage-parser" \
+            --require-hashes --only-binary=:all: -r coverage-requirements.txt
+          PYTHONPATH="$RUNNER_TEMP/coverage-parser" python3 coverage.py
       - uses: actions/upload-artifact@v7
         with:
           name: kotlin-coverage

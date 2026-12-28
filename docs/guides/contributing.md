@@ -59,13 +59,21 @@ The README shows Codecov coverage for `master`. Each library has its own flag. C
 | --- | --- |
 | `base`, `react` | After installing Playwright browsers, run `bun run ci-test` from the repository root. The merger splits unit and browser coverage into `.coverage/merged/base.lcov` and `.coverage/merged/react.lcov`. Codacy receives the complete web report. |
 | `swift` | Run the simulator command above once per device family with `-enableCodeCoverage YES -resultBundlePath iPhone.xcresult` and then with an iPad destination and `iPad.xcresult`. Follow the commands below to combine both runs. A line hit on either device counts once. |
-| `kotlin` | In `kotlin/`, run `./gradlew --init-script coverage.init.gradle createDebugUnitTestCoverageReport` and then `python3 coverage.py`. The converter checks `build/kotlin.lcov` against the JaCoCo totals, including Android views the JVM tests never load. |
+| `kotlin` | From `kotlin/`, run the Android commands below. The converter checks `build/kotlin.lcov` against the JaCoCo totals, including Android views the JVM tests never load. |
 
 ```sh
 for device in iPhone iPad; do
   xcrun xccov view --archive "$device.xcresult" | node scripts/swift-coverage.mts > "$device.lcov"
 done
-node scripts/swift-coverage.mts iPhone.lcov iPad.lcov > swift.lcov
+node scripts/swift-coverage.mts --merge > swift.lcov
+```
+
+Run the Android commands with Python 3.9 or later in a virtual environment.
+
+```sh
+python3 -m pip install --require-hashes --only-binary=:all: -r coverage-requirements.txt
+./gradlew --init-script coverage.init.gradle createDebugUnitTestCoverageReport
+python3 coverage.py
 ```
 
 ### Publishing to Maven Central

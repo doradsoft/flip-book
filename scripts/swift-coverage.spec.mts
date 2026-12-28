@@ -53,7 +53,7 @@ test("union executable lines from both devices, with one hit per covered line in
 		"end_of_record",
 		"",
 	].join("\n");
-	assert.equal(mergeSwiftLcov(phone, tablet.replaceAll("\n", "\r\n")), expected);
+	assert.equal(mergeSwiftLcov(phone, tablet.replace(/\n/g, "\r\n")), expected);
 	assert.equal(mergeSwiftLcov(tablet, phone), expected);
 });
 
@@ -86,12 +86,12 @@ test("reject a missing, truncated, misattributed or internally inconsistent fami
 	assert.throws(() => mergeSwiftLcov(phone, maxCount), /overflow/);
 });
 
-test("CLI converts xccov on stdin or merges exactly two distinct LCOV files", (t) => {
+test("CLI converts xccov on stdin or merges the two simulator reports with --merge", (t) => {
 	const folder = mkdtempSync(join(tmpdir(), "swift-coverage-"));
 	t.after(() => rmSync(folder, { recursive: true, force: true }));
 	const script = join(import.meta.dirname, "swift-coverage.mts");
-	const run = (...paths: string[]) =>
-		spawnSync(process.execPath, [script, ...paths], {
+	const run = (...args: string[]) =>
+		spawnSync(process.execPath, [script, ...args], {
 			cwd: folder,
 			encoding: "utf8",
 			input: "/root/swift/Sources/FlipBook/Book.swift:\n  8: 3",
@@ -102,19 +102,25 @@ test("CLI converts xccov on stdin or merges exactly two distinct LCOV files", (t
 		stdin.stdout,
 		"SF:swift/Sources/FlipBook/Book.swift\nDA:8,3\nLF:1\nLH:1\nend_of_record\n",
 	);
-	writeFileSync(join(folder, "iPhone.lcov"), phone);
-	writeFileSync(join(folder, "iPad.lcov"), tablet);
-	const merged = run("iPhone.lcov", "iPad.lcov");
+	const original = process.cwd();
+	try {
+		process.chdir(folder);
+		writeFileSync("iPhone.lcov", phone);
+		const incomplete = run("--merge");
+		assert.notEqual(incomplete.status, 0);
+		assert.match(incomplete.stderr, /iPad\.lcov/);
+		assert.equal(incomplete.stdout, "");
+		writeFileSync("iPad.lcov", tablet);
+	} finally {
+		process.chdir(original);
+	}
+	const merged = run("--merge");
 	assert.equal(merged.status, 0, merged.stderr);
 	assert.equal(merged.stdout, mergeSwiftLcov(phone, tablet));
-	for (const paths of [
-		["iPhone.lcov"],
-		["iPhone.lcov", "missing.lcov"],
-		["iPhone.lcov", "./iPhone.lcov"],
-		["iPhone.lcov", "iPad.lcov", "iPhone.lcov"],
-	]) {
-		const invalid = run(...paths);
+	for (const args of [["--unknown"], ["iPhone.lcov", "iPad.lcov"], ["--merge", "extra.lcov"]]) {
+		const invalid = run(...args);
 		assert.notEqual(invalid.status, 0);
+		assert.match(invalid.stderr, /Usage:/);
 		assert.equal(invalid.stdout, "");
 	}
 });

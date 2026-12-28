@@ -47,6 +47,7 @@ test("Kotlin tests, lint and workflows run checks without publishing", () => {
 		"kotlin/src/androidTest/kotlin/ReaderTest.kt",
 		"kotlin/coverage.init.gradle",
 		"kotlin/coverage.py",
+		"kotlin/coverage-requirements.txt",
 		"kotlin/lint.xml",
 		"kotlin/lint-baseline.xml",
 		"kotlin/.editorconfig",

@@ -37,20 +37,13 @@ function requiredReport(file: string, label: string): string {
 	return content
 }
 
-export function mergeCoverageReports(coverageDir = COVERAGE_DIR, expectedE2eShards?: number): string {
+export function mergeCoverageReports(coverageDir = COVERAGE_DIR, expectedE2eShards?: number) {
 	if (expectedE2eShards !== undefined && (!Number.isInteger(expectedE2eShards) || expectedE2eShards < 1)) {
 		throw new Error('Expected E2E shard count must be a positive integer')
 	}
 	const UNIT_LCOV = resolve(coverageDir, 'unit/lcov.info')
 	const E2E_DIR = resolve(coverageDir, 'e2e')
-	const MERGED_DIR = resolve(coverageDir, 'merged')
-	const MERGED_LCOV = resolve(MERGED_DIR, 'lcov.info')
 	console.log('Merging coverage reports...')
-
-	// Ensure merged directory exists
-	if (!existsSync(MERGED_DIR)) {
-		mkdirSync(MERGED_DIR, { recursive: true })
-	}
 
 	const parts: string[] = [requiredReport(UNIT_LCOV, 'Unit coverage')]
 
@@ -71,34 +64,40 @@ export function mergeCoverageReports(coverageDir = COVERAGE_DIR, expectedE2eShar
 		throw new Error(`E2E coverage not found under ${E2E_DIR}`)
 	}
 
-	// Keep the complete report for Codacy. A Codecov flag applies to every
-	// record in its upload, so send the two libraries separately.
-	const merged = parts.join('\n')
-	const reports: Record<'base' | 'react', string[]> = { base: [], react: [] }
+	return splitReports(parts.join('\n'))
+}
+
+// A Codecov flag applies to every record in its upload. Keep the complete
+// report for Codacy and restrict each Codecov upload to its own library.
+function splitReports(merged: string) {
+	const base: string[] = []
+	const react: string[] = []
 	for (const record of merged.split('end_of_record')) {
 		const source = /^SF:(.+)$/m.exec(record)?.[1]
 		if (!source || !isLibraryCoverageSource(source)) continue
 		const path = libraryCoveragePath(source)
-		const module = path.startsWith('base/') ? 'base' : 'react'
-		reports[module].push(record.trimStart().replace(/^SF:.+$/m, () => 'SF:' + path) + 'end_of_record\n')
+		const output = path.startsWith('base/') ? base : react
+		output.push(record.trimStart().replace(/^SF:.+$/m, () => 'SF:' + path) + 'end_of_record\n')
 	}
-	for (const [name, records] of Object.entries(reports)) {
+	for (const [name, records] of Object.entries({ base, react })) {
 		if (!records.some(record => /^DA:\d+,\d+/m.test(record))) {
 			throw new Error(`Missing executable lines for ${name}`)
 		}
-		writeFileSync(resolve(MERGED_DIR, name + '.lcov'), records.join(''))
 	}
-	writeFileSync(MERGED_LCOV, merged)
-
-	console.log(`\nMerged coverage written to ${MERGED_LCOV}`)
-	return MERGED_LCOV
+	return { merged, base: base.join(''), react: react.join('') }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
 	const shardArg = process.argv.indexOf('--e2e-shards')
 	const shards = shardArg < 0 ? undefined : Number(process.argv[shardArg + 1])
 	try {
-		mergeCoverageReports(COVERAGE_DIR, shards)
+		const reports = mergeCoverageReports(COVERAGE_DIR, shards)
+		process.chdir(__dirname)
+		mkdirSync('../.coverage/merged', { recursive: true })
+		writeFileSync('../.coverage/merged/base.lcov', reports.base)
+		writeFileSync('../.coverage/merged/react.lcov', reports.react)
+		writeFileSync('../.coverage/merged/lcov.info', reports.merged)
+		console.log('Wrote merged, base and React reports to .coverage/merged')
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : error)
 		process.exitCode = 1

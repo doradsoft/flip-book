@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { posix } from "node:path";
 
 interface SwiftFile {
@@ -47,21 +47,31 @@ export function swiftLcov(archive: string) {
 	return renderLcov(files);
 }
 
+function readSourcePath(header: string) {
+	const path = header.match(/^SF:(swift\/Sources\/.+\.swift)$/)?.[1];
+	if (!path || path.includes("\\") || posix.normalize(path) !== path) {
+		throw new Error(`Invalid Swift source path: ${header}`);
+	}
+	return path;
+}
+
+function readLine(row: string, path: string) {
+	const match = /^DA:(\d+),(\d+)$/.exec(row);
+	const number = Number(match?.[1]);
+	const count = Number(match?.[2]);
+	if (!Number.isSafeInteger(number) || number < 1 || !Number.isSafeInteger(count)) {
+		throw new Error(`Invalid line coverage for ${path}: ${row}`);
+	}
+	return { number, count };
+}
+
 /** Accept only the package-relative line records emitted by swiftLcov. */
 function readRecord(rows: string[]) {
-	const path = rows[0]?.match(/^SF:(swift\/Sources\/.+\.swift)$/)?.[1];
-	if (!path || path.includes("\\") || posix.normalize(path) !== path) {
-		throw new Error(`Invalid Swift source path: ${rows[0]}`);
-	}
+	const path = readSourcePath(rows[0]);
 	const lines = new Map<number, number>();
 	let hits = 0;
 	for (const row of rows.slice(1, -2)) {
-		const match = /^DA:(\d+),(\d+)$/.exec(row);
-		const number = Number(match?.[1]);
-		const count = Number(match?.[2]);
-		if (!Number.isSafeInteger(number) || number < 1 || !Number.isSafeInteger(count)) {
-			throw new Error(`Invalid line coverage for ${path}: ${row}`);
-		}
+		const { number, count } = readLine(row, path);
 		if (lines.has(number)) throw new Error(`Duplicate line ${number} in ${path}`);
 		lines.set(number, count);
 		if (count > 0) hits++;
@@ -106,12 +116,12 @@ export function mergeSwiftLcov(phone: string, tablet: string) {
 	return renderLcov(files.sort((a, b) => a.path.localeCompare(b.path)));
 }
 
-function main(paths: string[]) {
-	if (!paths.length) return swiftLcov(readFileSync(0, "utf8"));
-	if (paths.length !== 2 || realpathSync(paths[0]) === realpathSync(paths[1])) {
-		throw new Error("Expected distinct iPhone.lcov and iPad.lcov reports");
+function main(args: string[]) {
+	if (!args.length) return swiftLcov(readFileSync(0, "utf8"));
+	if (args.length !== 1 || args[0] !== "--merge") {
+		throw new Error("Usage: node scripts/swift-coverage.mts [--merge]");
 	}
-	return mergeSwiftLcov(readFileSync(paths[0], "utf8"), readFileSync(paths[1], "utf8"));
+	return mergeSwiftLcov(readFileSync("iPhone.lcov", "utf8"), readFileSync("iPad.lcov", "utf8"));
 }
 
 if (import.meta.main) process.stdout.write(main(process.argv.slice(2)));

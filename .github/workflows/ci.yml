@@ -152,7 +152,7 @@ jobs:
           pattern: swift-coverage-*
           merge-multiple: true
       - name: Count each Swift line once across iPhone and iPad
-        run: node scripts/swift-coverage.mts iPhone.lcov iPad.lcov > swift.lcov
+        run: node scripts/swift-coverage.mts --merge > swift.lcov
       - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           use_oidc: true

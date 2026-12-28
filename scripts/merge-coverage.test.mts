@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -39,7 +39,7 @@ describe("required browser coverage", () => {
 	it("merges useful flat local browser coverage with unit coverage", () => {
 		report("unit/lcov.info", lcov("base/src/leaf.ts"));
 		report("e2e/lcov.info", lcov("react/src/FlipBook.tsx"));
-		expect(readFileSync(mergeCoverageReports(root), "utf8")).toContain("SF:react/src/FlipBook.tsx");
+		expect(mergeCoverageReports(root).merged).toContain("SF:react/src/FlipBook.tsx");
 	});
 	it("isolates sources per flag and preserves repeated records and uncovered lines", () => {
 		report("unit/lcov.info", [
@@ -47,11 +47,10 @@ describe("required browser coverage", () => {
 			lcov("scripts/merge-coverage.mts"), lcov("react/src/Reader.test.tsx"),
 		].join(""));
 		report("e2e/lcov.info", lcov("base/src/leaf.ts") + lcov("/repo/react/src/Reader.tsx"));
-		const combined = mergeCoverageReports(root);
-		expect(readFileSync(combined, "utf8")).toContain("SF:scripts/merge-coverage.mts");
-		const read = (name: string) => readFileSync(join(root, "merged", name + ".lcov"), "utf8");
-		expect(read("react")).toBe(lcov("react/src/Reader.tsx").repeat(2));
-		expect(read("base")).toBe(lcov("base/src/unused.ts", 0) + lcov("base/src/leaf.ts"));
+		const { merged, react, base } = mergeCoverageReports(root);
+		expect(merged).toContain("SF:scripts/merge-coverage.mts");
+		expect(react).toBe(lcov("react/src/Reader.tsx").repeat(2));
+		expect(base).toBe(lcov("base/src/unused.ts", 0) + lcov("base/src/leaf.ts"));
 	});
 	it("rejects missing package data even with two healthy reports for the other flag", () => {
 		report("unit/lcov.info", lcov("base/src/leaf.ts"));
@@ -61,7 +60,7 @@ describe("required browser coverage", () => {
 	it("requires and merges every expected shard report", () => {
 		report("unit/lcov.info", lcov("base/src/leaf.ts"));
 		for (const shard of [1, 2, 3]) report(`e2e/e2e-coverage-${shard}/lcov.info`, lcov(`react/src/shard${shard}.tsx`));
-		const content = readFileSync(mergeCoverageReports(root, 3), "utf8");
+		const content = mergeCoverageReports(root, 3).merged;
 		for (const shard of [1, 2, 3]) expect(content).toContain(`SF:react/src/shard${shard}.tsx`);
 	});
 	it.each([0, -1, 1.5, Number.NaN])("rejects invalid expected shard count %s", (shards) => {
