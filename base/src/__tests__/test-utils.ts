@@ -32,6 +32,7 @@ interface FlipState {
 interface FlipBookTestableRaw {
 	leaves: Leaf[];
 	activeFlips: Map<number, FlipState>;
+	isDragging: boolean;
 	pendingFlipStartingPos: number;
 	pendingFlipDirection: FlipDirection;
 	prevVisiblePageIndices: [number] | [number, number] | undefined;
@@ -182,6 +183,9 @@ export function getFlipBookInternals(flipBook: FlipBook): FlipBookTestable {
 		// Raw properties
 		leaves: raw.leaves,
 		activeFlips: raw.activeFlips,
+		get isDragging(): boolean {
+			return raw.isDragging;
+		},
 		pendingFlipStartingPos: raw.pendingFlipStartingPos,
 		pendingFlipDirection: raw.pendingFlipDirection,
 		prevVisiblePageIndices: raw.prevVisiblePageIndices,

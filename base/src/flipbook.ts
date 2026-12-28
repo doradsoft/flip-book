@@ -900,6 +900,7 @@ class FlipBook {
 					: "Couldn't find container element",
 			);
 		}
+		this.resetNavigationGestureState();
 		this.cancelHoverUpdates();
 		this.cancelPendingManualPose();
 		this.contentPreparationHolds.clear();
@@ -2043,6 +2044,22 @@ class FlipBook {
 		this.pendingManualPose = undefined;
 	}
 
+	private resetNavigationGestureState(): void {
+		this.activeFlips.clear();
+		this.pendingFlipStartingPos = 0;
+		this.pendingFlipStartingClientX = undefined;
+		this.pendingFlipStartingY = undefined;
+		this.pendingFlipDirection = FlipDirection.None;
+		this.isDragging = false;
+		this.navigationInputGestureRejected = false;
+		this.gestureStartedInNoFlipZone = undefined;
+		this.hoveredLeaf = undefined;
+		this.touchStartingPos = { x: 0, y: 0 };
+		this.touchStartedInNoFlipZone = false;
+		this.touchDirectionLock = "none";
+		this.turnZoneGesture = undefined;
+	}
+
 	private onDragUpdate(event: HammerInput, fromBookmark = false) {
 		if (this.navigationInputGestureRejected || this.gestureStartedInNoFlipZone) return;
 		// Reject pan events that belong to a touch gesture locked to the
@@ -2843,6 +2860,7 @@ class FlipBook {
 	 * Should be called when the FlipBook is no longer needed.
 	 */
 	destroy() {
+		this.resetNavigationGestureState();
 		this.cancelHoverUpdates();
 		this.cancelPendingManualPose();
 		this.contentPreparationHolds.clear();
@@ -2851,7 +2869,6 @@ class FlipBook {
 		this.restoreContentMasks();
 		this.preparedContent = new WeakSet();
 		this.bufferContentInitialized = false;
-		this.gestureStartedInNoFlipZone = undefined;
 		for (const [page, original] of this.verticalAccessibility) {
 			page.inert = original.inert;
 			if (original.hidden === null) page.removeAttribute("aria-hidden");
