@@ -1,2 +1,7 @@
 # Run pre-commit framework (defaults to staged files)
-pre-commit run
+# prek is the maintained Rust runner; fall back to the python pre-commit shim.
+if command -v prek >/dev/null 2>&1; then
+	prek run
+else
+	pre-commit run
+fi
