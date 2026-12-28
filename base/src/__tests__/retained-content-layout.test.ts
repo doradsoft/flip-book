@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BookmarkLayer } from "../bookmarks";
 import { FlipBook } from "../flipbook";
 import { createMockContainer, getFlipBookInternals } from "./test-utils";
 
@@ -150,6 +151,34 @@ describe("retained content layout", () => {
 		expect(pages[14].classList.contains("page--flipping")).toBe(false);
 		expect(pages[12].style.clipPath).toBe("");
 		expect(ready).toHaveBeenCalledOnce();
+	});
+
+	it("prepares moving leaf bookmarks as part of renderer warm-up", () => {
+		const prepareLeaf = vi.spyOn(BookmarkLayer.prototype, "prepareLeaf");
+		const updateLeaf = vi.spyOn(BookmarkLayer.prototype, "updateLeaf");
+		book = new FlipBook({
+			pagesCount: pages.length,
+			initialTurnedLeaves: [0, 1, 2, 3, 4, 5, 6],
+			leavesBuffer: undefined,
+			keepPageContentLayout: true,
+			preparedTurnRunwayLeaves: 4,
+			coverPageIndices: "auto",
+			enableBookmarks: true,
+			bookmarkProvider: {
+				attachment: "leaf",
+				getBookmarks: () => [{ id: "chapter", pageIndex: 14, label: "Chapter" }],
+			},
+			enableHistory: false,
+		});
+		book.render(container);
+		expect(prepareLeaf).toHaveBeenCalled();
+		frame();
+		frame();
+		const moving = updateLeaf.mock.calls.filter(
+			([, leafFrame]) => leafFrame.position > 0 && leafFrame.position < 1,
+		);
+		expect(moving.length).toBeGreaterThan(0);
+		expect(moving[0][1].restingPosition).toBe(moving[0][1].position);
 	});
 
 	it("restores the current leaf position when navigation changes during warm-up", () => {

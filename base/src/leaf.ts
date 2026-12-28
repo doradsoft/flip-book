@@ -39,6 +39,8 @@ export class Leaf {
 	private lastTransformWidth = 0;
 	private lastTransformHeight = 0;
 	private lastTransformPosition = 0;
+	private lastRestingPosition = 0;
+	private transformProgressOverride: number | undefined;
 	private lastTransformFold: PageFold | undefined;
 	private lastBackwardPreview = false;
 	private currentAnimation: Promise<void> | null = null;
@@ -174,7 +176,7 @@ export class Leaf {
 			width: this.lastTransformWidth,
 			height: this.lastTransformHeight,
 			position: this.lastTransformPosition,
-			restingPosition: this.flipPosition,
+			restingPosition: this.lastRestingPosition,
 			isLTR: this.bookProperties.isLTR,
 			kind: this.lastTransformFold ? "paper" : "rigid",
 			fold: this.lastTransformFold,
@@ -343,6 +345,16 @@ export class Leaf {
 		return throttle(1, this.flipToPosition.bind(this))(flipPosition, velocity);
 	}
 
+	applyRendererWarmupTransform(position: number): void {
+		const previous = this.transformProgressOverride;
+		this.transformProgressOverride = position;
+		try {
+			this.applyTransform(position);
+		} finally {
+			this.transformProgressOverride = previous;
+		}
+	}
+
 	applyTransform(position: number): void {
 		const clampedPosition = Math.max(0, Math.min(1, position));
 		const { pageShadow } = this.bookProperties;
@@ -464,6 +476,7 @@ export class Leaf {
 		this.lastTransformWidth = width;
 		this.lastTransformHeight = height;
 		this.lastTransformPosition = position;
+		this.lastRestingPosition = this.transformProgressOverride ?? this.flipPosition;
 		this.lastTransformFold = fold;
 		this.lastBackwardPreview = backwardPreview;
 		this.wrappedTransformFrame = undefined;
