@@ -21,6 +21,8 @@ export interface FlipBookHandleLike {
 	getTocPageIndex?: () => number;
 	getMouseMode?: () => "turn" | "select";
 	setMouseMode?: (mode: "turn" | "select", options?: { persist?: boolean }) => void;
+	/** Whether turn navigation may start; adapters can gate it while the initial content runway prepares. */
+	isNavigationInputReady?: () => boolean;
 }
 
 /**

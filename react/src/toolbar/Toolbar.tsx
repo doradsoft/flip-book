@@ -1,5 +1,5 @@
 import type React from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CommandDefinition, CommandOptions } from "../commands";
 import { CommandProvider } from "../commands/CommandContext";
 import { openDownloadMenuCommand } from "../commands/open-download-menu-command";
@@ -62,6 +62,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
 	const [isLastPage, setIsLastPage] = useState(false);
 	const [mouseMode, setMouseMode] = useState<"turn" | "select">("turn");
 	const [flipAxis, setFlipAxis] = useState<"horizontal" | "vertical">("horizontal");
+	const [navigationInputReady, setNavigationInputReady] = useState(true);
 	const layout = flipAxis === "vertical" ? orientation : "horizontal";
 
 	const internalCommandOptions: Record<string, CommandOptions> = {
@@ -109,13 +110,17 @@ const Toolbar: React.FC<ToolbarProps> = ({
 			setIsLastPage(fb.isLastPage());
 			setMouseMode(fb.getMouseMode?.() ?? "turn");
 			setFlipAxis(fb.getFlipAxis?.() ?? "horizontal");
+			setNavigationInputReady(fb.isNavigationInputReady?.() !== false);
 		}
 	}, [flipBookRef]);
 
-	// Initial state update and periodic polling (throttled to reduce flicker)
+	// Read the freshly attached ref before paint so readiness-gated commands do not flash enabled.
+	useLayoutEffect(() => {
+		updateState();
+	}, [updateState]);
+	// Periodic polling (throttled to reduce flicker)
 	// TODO: Replace with event-based updates when FlipBook emits page change events
 	useEffect(() => {
-		updateState();
 		const interval = setInterval(updateState, 200);
 		return () => clearInterval(interval);
 	}, [updateState]);
@@ -133,6 +138,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
 				of,
 				isFirstPage,
 				isLastPage,
+				navigationInputReady,
 				mouseMode,
 				openDownloadMenuRef,
 				downloadExecutorRef,

@@ -45,6 +45,32 @@ interface BookmarkSlot {
 // Server rendering has no native handlers and must not run a layout effect.
 const usePageMountEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
+function addCoverPageIndices(
+	mounted: Set<number>,
+	coverIndicesSet: ReadonlySet<number>,
+	totalPages: number,
+): void {
+	for (const index of coverIndicesSet) {
+		mounted.add(index);
+		const partner = index % 2 === 0 ? index + 1 : index - 1;
+		if (partner >= 0 && partner < totalPages) mounted.add(partner);
+	}
+}
+
+function addInflightPageIndices(
+	mounted: Set<number>,
+	inflightLeaves: ReadonlySet<number>,
+	totalPages: number,
+	keepPageContentLayout: boolean,
+): void {
+	for (const leaf of inflightLeaves) {
+		const first = leaf * 2 - (keepPageContentLayout ? 1 : 0);
+		const last = leaf * 2 + (keepPageContentLayout ? 2 : 1);
+		for (let index = Math.max(0, first); index <= Math.min(last, totalPages - 1); index++)
+			mounted.add(index);
+	}
+}
+
 /** Bookmark updates must not reconcile the surrounding scripture/page tree. */
 const BookmarkPortals = memo(function BookmarkPortals({
 	bookmarkProvider,
@@ -165,6 +191,8 @@ export interface FlipBookHandle {
 	getMouseMode: () => MouseMode;
 	/** Switch between continuous page turning and native text selection. */
 	setMouseMode: (mode: MouseMode, options?: { persist?: boolean }) => void;
+	/** Whether the initial prepared-turn runway is ready for navigation input. Defaults to true when no runway is configured. */
+	isNavigationInputReady?: () => boolean;
 }
 
 /**
@@ -226,7 +254,7 @@ export interface FlipBookHandlers {
  * update the mounted engine in place. The remaining options are initialization-only;
  * changing them after mount does not rebuild the engine (`className`, `pageSemantics`,
  * `direction`, `flipAxis`, `bindingSize`, `mouseMode`, `initialTurnedLeaves`, `fastDeltaThreshold`, `leavesBuffer`, `keepPageContentLayout`,
- * `coverConfig`, `leafAspectRatio`, `coverAspectRatio`, `historyMapper`, `tocPageIndex`,
+ * `preparedTurnRunwayLeaves`, `coverConfig`, `leafAspectRatio`, `coverAspectRatio`, `historyMapper`, `tocPageIndex`,
  * `snapshotDuringFlip`, `enableHistory`, `enableDownload`).
  */
 export interface FlipBookProps {
@@ -275,6 +303,14 @@ export interface FlipBookProps {
 	leavesBuffer?: number;
 	/** Keep nearby covered content laid out and prepare newly mounted pages separately. Default: false. */
 	keepPageContentLayout?: boolean;
+	/**
+	 * Total leaves in each direction whose covered content stays mounted and layout-ready
+	 * for immediate consecutive turns. Requires leavesBuffer and keepPageContentLayout.
+	 * When set, navigation input stays disabled on initial presentation until that runway
+	 * has mounted and committed its layout. The paper visibility buffer itself is unchanged.
+	 * Default: leavesBuffer + 3 when leavesBuffer is zero, otherwise leavesBuffer + 2.
+	 */
+	preparedTurnRunwayLeaves?: number;
 	/**
 	 * Configuration for cover pages (front and back covers).
 	 */
@@ -378,6 +414,7 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 			fastDeltaThreshold,
 			leavesBuffer,
 			keepPageContentLayout = false,
+			preparedTurnRunwayLeaves,
 			pageShadow = true,
 			snapshotDuringFlip = true,
 			enableHistory,
@@ -416,7 +453,12 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 		ofRef.current = of;
 		// A zero content buffer still needs the same mounted handoff margin as
 		// buffer one: both sides of the spread and the next revealed underlays.
-		const bufferMargin = leavesBuffer === 0 ? 3 : 2;
+		const defaultBufferMargin = leavesBuffer === 0 ? 3 : 2;
+		const preparedTurnRunwayEnabled =
+			leavesBuffer != null && keepPageContentLayout && preparedTurnRunwayLeaves != null;
+		const bufferMargin = preparedTurnRunwayEnabled
+			? Math.max(0, Math.floor(preparedTurnRunwayLeaves) - leavesBuffer)
+			: defaultBufferMargin;
 
 		// Debounce buffer-related re-renders during rapid consecutive page flips.
 		// When leavesBuffer is set, each onPageChanged triggers a React re-render
@@ -434,6 +476,7 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 		const inflightLeavesRef = useRef<Set<number>>(new Set());
 		const activeLeavesRef = useRef(new Set<number>());
 		const pointerHeldRef = useRef(false);
+		const navigationInputReadyRef = useRef(!preparedTurnRunwayEnabled);
 		const mountedPageIndicesRef = useRef<ReadonlySet<number> | undefined>(undefined);
 		const materializingPageRef = useRef<number | undefined>(undefined);
 		const retiringPageRef = useRef<number | undefined>(undefined);
@@ -582,6 +625,8 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 					fastDeltaThreshold: fastDeltaThreshold,
 					leavesBuffer: leavesBuffer,
 					keepPageContentLayout,
+					preparedTurnRunwayLeaves,
+					canStartNavigationInput: () => navigationInputReadyRef.current,
 					leafAspectRatio: leafAspectRatio,
 					coverAspectRatio: coverAspectRatio,
 					coverPageIndices: coverConfig?.coverIndices,
@@ -670,6 +715,7 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 				getDownloadConfig: () => flipBook.getDownloadConfig(),
 				getTocPageIndex: () => flipBook.getTocPageIndex(),
 				getMouseMode: () => flipBook.getMouseMode(),
+				isNavigationInputReady: () => navigationInputReadyRef.current,
 				setMouseMode: (mode: MouseMode, options?: { persist?: boolean }) => {
 					flipBook.setMouseMode(mode);
 					if (mouseModeStorageKey && options?.persist !== false) {
@@ -785,7 +831,7 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 		// Cover pages stay in the desired mounted set — they are cover-sized and sit behind
 		// leaf-sized pages, acting as the physical book boards. A deep link still defers them
 		// during the first commit when they are outside its visible spread.
-		const desiredPageIndices =
+		const turnRunwayPageIndices =
 			leavesBuffer != null && totalPages > 0
 				? (() => {
 						const currentLeaf = Math.floor(currentPageIndex / 2);
@@ -795,21 +841,22 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 							totalPages - 1,
 							Math.min(leavesCount - 1, currentLeaf + leavesBuffer + bufferMargin) * 2 + 1,
 						);
-						const mounted = new Set(Array.from({ length: last - first + 1 }, (_, i) => first + i));
-						for (const index of coverIndicesSet) {
-							mounted.add(index);
-							const partner = index % 2 === 0 ? index + 1 : index - 1;
-							if (partner >= 0 && partner < totalPages) mounted.add(partner);
-						}
-						for (const leaf of inflightLeavesRef.current) {
-							const first = leaf * 2 - (keepPageContentLayout ? 1 : 0);
-							const last = leaf * 2 + (keepPageContentLayout ? 2 : 1);
-							for (let index = Math.max(0, first); index <= Math.min(last, totalPages - 1); index++)
-								mounted.add(index);
-						}
-						return mounted;
+						return new Set(Array.from({ length: last - first + 1 }, (_, i) => first + i));
 					})()
 				: undefined;
+		const desiredPageIndices = turnRunwayPageIndices
+			? (() => {
+					const mounted = new Set(turnRunwayPageIndices);
+					addCoverPageIndices(mounted, coverIndicesSet, totalPages);
+					addInflightPageIndices(
+						mounted,
+						inflightLeavesRef.current,
+						totalPages,
+						keepPageContentLayout,
+					);
+					return mounted;
+				})()
+			: undefined;
 		const canStagePages =
 			keepPageContentLayout &&
 			typeof requestAnimationFrame === "function" &&
@@ -915,6 +962,35 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 				if (pageMountFrameRef.current !== undefined) {
 					cancelAnimationFrame(pageMountFrameRef.current);
 					pageMountFrameRef.current = undefined;
+				}
+			};
+		});
+		usePageMountEffect(() => {
+			if (navigationInputReadyRef.current) return;
+			if (!turnRunwayPageIndices || !mountedPageIndices) return;
+			if (Array.from(turnRunwayPageIndices).some((index) => !mountedPageIndices.has(index))) return;
+			let disposed = false;
+			let firstFrame: number | undefined;
+			let secondFrame: number | undefined;
+			const finish = () => {
+				if (!disposed) navigationInputReadyRef.current = true;
+			};
+			const cancelPrepared = flipBook.onPageContentPrepared(() => {
+				if (typeof requestAnimationFrame !== "function") {
+					finish();
+					return;
+				}
+				firstFrame = requestAnimationFrame(() => {
+					if (disposed) return;
+					secondFrame = requestAnimationFrame(finish);
+				});
+			});
+			return () => {
+				disposed = true;
+				cancelPrepared();
+				if (typeof cancelAnimationFrame === "function") {
+					if (firstFrame !== undefined) cancelAnimationFrame(firstFrame);
+					if (secondFrame !== undefined) cancelAnimationFrame(secondFrame);
 				}
 			};
 		});

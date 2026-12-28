@@ -17,6 +17,8 @@ interface ToolbarContextValue {
 	of: string | number;
 	isFirstPage: boolean;
 	isLastPage: boolean;
+	/** Whether initial content preparation allows navigation input. */
+	navigationInputReady: boolean;
 	mouseMode: MouseMode;
 	/** Ref used by openDownloadMenu command (Ctrl+S) to open the download dropdown. DownloadDropdown sets this. */
 	openDownloadMenuRef: React.MutableRefObject<(() => void) | null>;

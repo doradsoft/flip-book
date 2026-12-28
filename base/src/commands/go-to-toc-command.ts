@@ -1,4 +1,5 @@
 import { getTocPageIndex } from "../store";
+import { navigationInputReady } from "./navigation-input-ready";
 import type { HotkeyBinding, JumpNavCommand } from "./types";
 
 const hotkeys: HotkeyBinding[] = [{ key: "t" }];
@@ -17,6 +18,6 @@ export const goToTocCommand: JumpNavCommand = {
 	},
 	canExecute: (ctx) => {
 		const tocIndex = ctx.handle?.getTocPageIndex?.() ?? getTocPageIndex();
-		return ctx.handle?.getCurrentPageIndex() !== tocIndex;
+		return navigationInputReady(ctx) && ctx.handle?.getCurrentPageIndex() !== tocIndex;
 	},
 };

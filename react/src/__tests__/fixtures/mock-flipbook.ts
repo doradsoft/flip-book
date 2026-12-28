@@ -7,9 +7,22 @@ interface MockFlipBookInstance {
 	refreshPageContent: ReturnType<typeof vi.fn>;
 	onPageContentPrepared: ReturnType<typeof vi.fn>;
 	holdPreparedPageContent: ReturnType<typeof vi.fn>;
+	flipNext: ReturnType<typeof vi.fn>;
+	flipPrev: ReturnType<typeof vi.fn>;
+	flipToPage: ReturnType<typeof vi.fn>;
+	jumpToPage: ReturnType<typeof vi.fn>;
+	restorePage: ReturnType<typeof vi.fn>;
+	getDownloadConfig: ReturnType<typeof vi.fn>;
+	getTocPageIndex: ReturnType<typeof vi.fn>;
+	getMouseMode: ReturnType<typeof vi.fn>;
+	setMouseMode: ReturnType<typeof vi.fn>;
+	getFlipAxis: ReturnType<typeof vi.fn>;
 	bookElement: HTMLElement | null;
 	options: Record<string, unknown>;
 	currentPageIndex: number;
+	totalPages: number;
+	isFirstPage: boolean;
+	isLastPage: boolean;
 }
 
 export const mocked: {
@@ -22,6 +35,16 @@ export const mocked: {
 		destroy = vi.fn();
 		setDownloadConfig = vi.fn();
 		refreshPageContent = vi.fn();
+		flipNext = vi.fn().mockResolvedValue(undefined);
+		flipPrev = vi.fn().mockResolvedValue(undefined);
+		flipToPage = vi.fn().mockResolvedValue(undefined);
+		jumpToPage = vi.fn();
+		restorePage = vi.fn();
+		getDownloadConfig = vi.fn().mockReturnValue(undefined);
+		getTocPageIndex = vi.fn().mockReturnValue(4);
+		getMouseMode = vi.fn().mockReturnValue("turn");
+		setMouseMode = vi.fn();
+		getFlipAxis = vi.fn().mockReturnValue("horizontal");
 		holdPreparedPageContent = vi.fn(() => () => {});
 		onPageContentPrepared = vi.fn((ready: () => void) => {
 			ready();
@@ -29,6 +52,9 @@ export const mocked: {
 		});
 		bookElement: HTMLElement | null = null;
 		currentPageIndex = 0;
+		totalPages = 0;
+		isFirstPage = true;
+		isLastPage = false;
 		options: Record<string, unknown>;
 
 		constructor(options: Record<string, unknown>) {
@@ -37,6 +63,7 @@ export const mocked: {
 				? (options.initialTurnedLeaves as number[])
 				: [];
 			const pagesCount = typeof options.pagesCount === "number" ? options.pagesCount : 0;
+			this.totalPages = pagesCount;
 			if (turnedLeaves.length > 0 && pagesCount > 0) {
 				const firstVisiblePage = Math.max(...turnedLeaves) * 2 + 1;
 				this.currentPageIndex =

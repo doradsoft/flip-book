@@ -41,8 +41,16 @@ const PageIndicator: React.FC<PageIndicatorProps> = ({
 	ariaLabel = "Go to page",
 	maxLength = 10,
 }) => {
-	const { flipBookRef, pageSemantics, direction, currentPage, totalPages, of, orientation } =
-		useToolbar();
+	const {
+		flipBookRef,
+		pageSemantics,
+		direction,
+		currentPage,
+		totalPages,
+		of,
+		orientation,
+		navigationInputReady,
+	} = useToolbar();
 
 	// Determine effective mode
 	const mode: PageIndicatorMode = modeProp ?? (pageSemantics ? "semantic" : "index");
@@ -156,7 +164,7 @@ const PageIndicator: React.FC<PageIndicatorProps> = ({
 		(e: React.KeyboardEvent<HTMLInputElement>) => {
 			if (e.key === "Enter") {
 				// Navigate on Enter
-				if (pageSemantics && inputValue.trim()) {
+				if (navigationInputReady && pageSemantics && inputValue.trim()) {
 					const pageIndex = pageSemantics.semanticNameToIndex(inputValue.trim());
 					if (pageIndex != null && pageIndex >= 0 && pageIndex < totalPages) {
 						flipBookRef.current?.jumpToPage(pageIndex);
@@ -169,7 +177,7 @@ const PageIndicator: React.FC<PageIndicatorProps> = ({
 				e.currentTarget.blur();
 			}
 		},
-		[inputValue, pageSemantics, totalPages, flipBookRef],
+		[navigationInputReady, inputValue, pageSemantics, totalPages, flipBookRef],
 	);
 
 	const handleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
@@ -215,6 +223,7 @@ const PageIndicator: React.FC<PageIndicatorProps> = ({
 			aria-atomic="true"
 			maxLength={maxLength}
 			readOnly={!editable}
+			disabled={!navigationInputReady}
 		/>
 	);
 };

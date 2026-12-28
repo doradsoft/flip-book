@@ -1,3 +1,4 @@
+import { navigationInputReady } from "./navigation-input-ready";
 import type { HotkeyBinding, JumpNavCommand } from "./types";
 
 const hotkeys: HotkeyBinding[] = [{ key: "End" }, { key: "ArrowRight", modifiers: { ctrl: true } }];
@@ -17,6 +18,6 @@ export const goToLastCommand: JumpNavCommand = {
 	canExecute: (ctx) => {
 		const current = ctx.handle?.getCurrentPageIndex() ?? 0;
 		const total = ctx.handle?.getTotalPages() ?? 0;
-		return current !== total - 1;
+		return navigationInputReady(ctx) && current !== total - 1;
 	},
 };

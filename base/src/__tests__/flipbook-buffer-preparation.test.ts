@@ -86,6 +86,34 @@ describe("covered page preparation", () => {
 		expect(callbacks.size).toBe(0);
 	}
 
+	it.each([
+		[undefined, 0, 5],
+		[undefined, 2, 6],
+		[6, 0, 8],
+		[6, 2, 8],
+		[1, 2, 4],
+	] as const)(
+		" sizes the retained content window from runway %s and leaf buffer %s",
+		(preparedTurnRunwayLeaves, leavesBuffer, contentBuffer) => {
+			book = new FlipBook({
+				pagesCount: pages.length,
+				initialTurnedLeaves: [0, 1, 2, 3, 4, 5, 6],
+				leavesBuffer,
+				keepPageContentLayout: true,
+				preparedTurnRunwayLeaves,
+				coverPageIndices: "auto",
+				enableHistory: false,
+			});
+			book.render(container);
+			const plan = (
+				book as unknown as {
+					computeBufferVisibilityPlan: (leavesBuffer: number) => { contentBuffer: number };
+				}
+			).computeBufferVisibilityPlan(leavesBuffer);
+			expect(plan.contentBuffer).toBe(contentBuffer);
+		},
+	);
+
 	it("hides buffer-distant paper before measuring initial bookmark geometry", () => {
 		const originalGetComputedStyle = window.getComputedStyle.bind(window);
 		let displayAtBookmarkMeasure: string | undefined;
