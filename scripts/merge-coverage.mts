@@ -79,12 +79,14 @@ function splitReports(merged: string) {
 		const output = path.startsWith('base/') ? base : react
 		output.push(record.trimStart().replace(/^SF:.+$/m, () => 'SF:' + path) + 'end_of_record\n')
 	}
-	for (const [name, records] of Object.entries({ base, react })) {
-		if (!records.some(record => /^DA:\d+,\d+/m.test(record))) {
-			throw new Error(`Missing executable lines for ${name}`)
-		}
+	return { merged, base: libraryReport('base', base), react: libraryReport('react', react) }
+}
+
+function libraryReport(name: string, records: string[]) {
+	if (!records.some(record => /^DA:\d+,\d+/m.test(record))) {
+		throw new Error(`Missing executable lines for ${name}`)
 	}
-	return { merged, base: base.join(''), react: react.join('') }
+	return records.join('')
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
