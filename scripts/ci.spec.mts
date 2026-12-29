@@ -253,8 +253,10 @@ test("One shared tag and Maven tree are published only after a validated master 
 	assert.ok(release.includes('git push --atomic origin "$publication:refs/heads/maven" "refs/tags/$tag"'));
 	assert.ok(ci.includes('gh release create "$tag" --verify-tag'));
 	assert.ok(ci.includes("GH_TOKEN: ${{ secrets.BOT_PAT }}"));
-	for (const workflow of ["cd", "auto-bump-version"]) {
-		assert.match(readFileSync(".github/workflows/" + workflow + ".yml", "utf8"), /release:\s+types: \[published\]/);
+	const cd = readFileSync(".github/workflows/cd.yml", "utf8");
+	const bump = readFileSync(".github/workflows/auto-bump-version.yml", "utf8");
+	for (const workflow of [cd, bump]) {
+		assert.match(workflow, /release:\s+types: \[published\]/);
 	}
 });
 

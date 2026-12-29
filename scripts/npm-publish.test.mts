@@ -32,7 +32,13 @@ it("rejects a different source, package, version, dependency or newer latest tag
 		{ dependencies: { [vanilla]: "^0.1.4" } },
 	]) {
 		const pkg = published(react);
-		Object.assign(pkg.versions[version], mismatch);
+		const [entry] = Object.values(pkg.versions);
+		Object.assign(entry, mismatch);
 		expect(() => check(pkg)).toThrow();
 	}
+});
+
+it("rejects missing metadata for an existing latest version", () => {
+	const pkg = { ...published(vanilla), versions: {} };
+	expect(() => needsPublish(vanilla, version, sha, pkg)).toThrow(/Missing npm metadata/);
 });

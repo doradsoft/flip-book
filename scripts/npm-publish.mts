@@ -1,18 +1,22 @@
 import semver from "semver";
 
+type PublishedVersion = {
+	name: string;
+	version: string;
+	gitHead: string;
+	dependencies?: Record<string, string>;
+};
+
 type RegistryPackage = {
 	name: string;
 	"dist-tags": { latest: string };
-	versions: Record<
-		string,
-		{
-			name: string;
-			version: string;
-			gitHead: string;
-			dependencies?: Record<string, string>;
-		}
-	>;
+	versions: Record<string, PublishedVersion>;
 };
+
+function matchesRelease(pkg: PublishedVersion, name: string, version: string, sha: string) {
+	if (pkg.name !== name || pkg.version !== version || pkg.gitHead !== sha) return false;
+	return name !== "html-flip-book-react" || pkg.dependencies?.["html-flip-book-vanilla"] === version;
+}
 
 /** A retry can skip an immutable version only when it matches this release. */
 export function needsPublish(name: string, version: string, sha: string, pkg: RegistryPackage) {
@@ -20,15 +24,12 @@ export function needsPublish(name: string, version: string, sha: string, pkg: Re
 	if (pkg.name !== name || semver.valid(version) !== version || semver.gt(latest, version)) {
 		throw new Error(`Cannot publish ${name}@${version} over ${pkg.name}@${latest}`);
 	}
-	const existing = pkg.versions[version];
-	if (existing === undefined && latest !== version) return true;
-	if (
-		latest !== version ||
-		existing?.name !== name ||
-		existing.version !== version ||
-		existing.gitHead !== sha ||
-		(name === "html-flip-book-react" && existing.dependencies?.["html-flip-book-vanilla"] !== version)
-	) {
+	const existing = new Map(Object.entries(pkg.versions)).get(version);
+	if (existing === undefined) {
+		if (latest === version) throw new Error("Missing npm metadata for " + name);
+		return true;
+	}
+	if (latest !== version || !matchesRelease(existing, name, version, sha)) {
 		throw new Error(`Published ${name}@${version} does not match the release at ${sha}`);
 	}
 	return false;

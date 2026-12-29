@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -20,6 +21,7 @@ function checkResponse(response) {
 // A rerun of master CI can follow a successful Central upload. An immutable
 // version is complete only if the public artifacts match the staged files.
 async function alreadyPublished(version) {
+	const checksums = new Set((await readFile("central.sha256", "utf8")).trim().split("\n"));
 	const path = `io/github/doradsoft/flip-book/${version}`;
 	for (const suffix of [".pom", ".aar", ".module", "-sources.jar", "-javadoc.jar"]) {
 		const file = `${path}/flip-book-${version}${suffix}`;
@@ -29,8 +31,10 @@ async function alreadyPublished(version) {
 		});
 		if (suffix === ".pom" && result.status === 404) return false;
 		checkResponse(result);
-		const staged = await readFile(`staged/${file}`);
-		if (!staged.equals(Buffer.from(await result.arrayBuffer()))) {
+		const digest = createHash("sha256")
+			.update(Buffer.from(await result.arrayBuffer()))
+			.digest("hex");
+		if (!checksums.has(`${digest}  staged/${file}`)) {
 			throw new Error(`Maven Central already contains different bytes for ${file}`);
 		}
 	}

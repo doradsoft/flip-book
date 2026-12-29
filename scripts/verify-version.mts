@@ -56,7 +56,8 @@ function verifyVersionsSync(): boolean {
 	}
 
 	// SwiftPM, npm and Maven share stable versions starting with 0.1.4.
-	if (!/^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/.test(baseVersion)) {
+	const parts = baseVersion.split(".");
+	if (parts.length !== 3 || !parts.every((part) => /^(0|[1-9]\d*)$/.test(part))) {
 		console.error("   Expected a stable X.Y.Z release version.");
 		return false;
 	}
