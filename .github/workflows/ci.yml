@@ -564,7 +564,9 @@ jobs:
       github.event_name == 'push' && needs.changes.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    concurrency: shared-release
+    concurrency:
+      group: shared-release
+      queue: max
     outputs:
       version: ${{ steps.publish.outputs.version }}
     permissions:
@@ -607,7 +609,9 @@ jobs:
     permissions:
       contents: read
     environment: maven-central
-    concurrency: maven-central
+    concurrency:
+      group: maven-central
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

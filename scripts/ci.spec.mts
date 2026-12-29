@@ -258,6 +258,14 @@ test("One shared tag and Maven tree are published only after a validated master 
 	}
 });
 
+test("Overlapping releases queue without dropping pending registry publications", () => {
+	const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+	const cd = readFileSync(".github/workflows/cd.yml", "utf8");
+	assert.match(ci, /concurrency:\s+group: shared-release\s+queue: max/);
+	assert.match(ci, /concurrency:\s+group: maven-central\s+queue: max/);
+	assert.match(cd, /concurrency:\s+group: npm-publish\s+queue: max/);
+});
+
 test("Central signs only artifacts from the matching shared or historical source tag", () => {
 	const ci = readFileSync(".github/workflows/ci.yml", "utf8");
 	const central = ci.split("\n  kotlin-central:\n")[1].split("\n  deploy-pages:\n")[0];
