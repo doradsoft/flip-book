@@ -2,6 +2,14 @@ import { describe, expect, it } from "vitest";
 import { nextReleaseVersion } from "./next-version.mts";
 
 describe("nextReleaseVersion", () => {
+	it("advances beyond every historical registry when switching to a shared tag", () => {
+		const tags = ["v0.0.0-alpha.143", "swift-v0.1.1", "kotlin-v0.1.3"];
+		expect(nextReleaseVersion(tags, "0.0.0-alpha.144")).toBe("0.1.4");
+		expect(nextReleaseVersion([...tags, "v0.1.4"], "0.1.4")).toBe("0.1.5");
+		expect(nextReleaseVersion([...tags, "swift-v0.1.10"], "0.1.4")).toBe("0.1.11");
+		expect(nextReleaseVersion([...tags, "preview-v9.9.9"], "0.2.0")).toBe("0.2.0");
+	});
+
 	it("returns the manifest version when no release tags exist", () => {
 		expect(nextReleaseVersion([], "1.2.3")).toBe("1.2.3");
 	});

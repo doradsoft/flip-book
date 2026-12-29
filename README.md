@@ -11,7 +11,7 @@ Build a reader for the web, iPhone, iPad or Android. Flip Book handles page turn
 | All platforms | [![Combined coverage](https://codecov.io/gh/doradsoft/flip-book/branch/master/graph/badge.svg)](https://app.codecov.io/gh/doradsoft/flip-book) | [![Continuous integration](https://github.com/doradsoft/flip-book/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/doradsoft/flip-book/actions/workflows/ci.yml?query=branch%3Amaster) [![Web publishing](https://github.com/doradsoft/flip-book/actions/workflows/cd.yml/badge.svg)](https://github.com/doradsoft/flip-book/actions/workflows/cd.yml) [![Code quality](https://app.codacy.com/project/badge/Grade/87a9b9d4c81b49b8b49115c4ac7ec486)](https://app.codacy.com/gh/doradsoft/flip-book/dashboard) |
 | [Web core](#vanilla-javascript) | [![Vanilla JS coverage](https://codecov.io/gh/doradsoft/flip-book/branch/master/graph/badge.svg?flag=base)](https://app.codecov.io/gh/doradsoft/flip-book?flags%5B0%5D=base) | [![Vanilla npm version](https://img.shields.io/npm/v/html-flip-book-vanilla?label=npm)](https://www.npmjs.com/package/html-flip-book-vanilla) |
 | [React](#react) | [![React coverage](https://codecov.io/gh/doradsoft/flip-book/branch/master/graph/badge.svg?flag=react)](https://app.codecov.io/gh/doradsoft/flip-book?flags%5B0%5D=react) | [![React npm version](https://img.shields.io/npm/v/html-flip-book-react?label=npm)](https://www.npmjs.com/package/html-flip-book-react) |
-| [iPhone and iPad](#swiftui) | [![Swift coverage](https://codecov.io/gh/doradsoft/flip-book/branch/master/graph/badge.svg?flag=swift)](https://app.codecov.io/gh/doradsoft/flip-book?flags%5B0%5D=swift) | [![Swift package version](https://img.shields.io/github/v/tag/doradsoft/flip-book?filter=swift-v*&label=SwiftPM)](https://github.com/doradsoft/flip-book/tags?query=swift-v) |
+| [iPhone and iPad](#swiftui) | [![Swift coverage](https://codecov.io/gh/doradsoft/flip-book/branch/master/graph/badge.svg?flag=swift)](https://app.codecov.io/gh/doradsoft/flip-book?flags%5B0%5D=swift) | [![Swift package version](https://img.shields.io/github/v/release/doradsoft/flip-book?label=SwiftPM)](https://github.com/doradsoft/flip-book/releases/latest) |
 | [Android](#kotlin) | [![Android unit coverage](https://codecov.io/gh/doradsoft/flip-book/branch/master/graph/badge.svg?flag=kotlin)](https://app.codecov.io/gh/doradsoft/flip-book?flags%5B0%5D=kotlin) | [![Android Maven version](https://img.shields.io/maven-central/v/io.github.doradsoft/flip-book?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.doradsoft/flip-book) |
 
 Select a coverage badge to inspect the source files in Codecov. Web coverage combines unit and browser tests. Swift combines iPhone and iPad simulator runs. Android counts JVM unit tests. View code exercised only on a device appears as uncovered. Unchanged modules keep their last report. [How to reproduce the reports](docs/guides/contributing.md#coverage).
@@ -96,12 +96,11 @@ Readers can drag with a mouse or swipe on a touch screen. The web core uses drag
 
 ## SwiftUI
 
-In Xcode, add `https://github.com/doradsoft/flip-book.git` as a package dependency. Choose **Commit**, paste the [Swift package revision](https://github.com/doradsoft/flip-book/commit/0c63d4c8d41abfe7bcdf0c1a86d59ab674272975) below and link `FlipBook`. The plain `v*` release tags belong to the web packages.
+In Xcode, add `https://github.com/doradsoft/flip-book.git` as a package dependency. Choose **Exact Version**, enter `0.1.4` and link `FlipBook`.
 
 ```swift
 // Package.swift dependency
-.package(url: "https://github.com/doradsoft/flip-book.git",
-         revision: "0c63d4c8d41abfe7bcdf0c1a86d59ab674272975")
+.package(url: "https://github.com/doradsoft/flip-book.git", exact: "0.1.4")
 ```
 
 ```swift
@@ -135,7 +134,7 @@ Compile against Android SDK 37.1 or newer (`compileSdk = 37` and `compileSdkMino
 
 ```kotlin
 dependencies {
-    implementation("io.github.doradsoft:flip-book:0.1.3")
+    implementation("io.github.doradsoft:flip-book:0.1.4")
 }
 ```
 
@@ -170,7 +169,7 @@ Only completed touch and keyboard turns call `onPositionCommitted`. A cancelled 
 
 ## Development and releases
 
-Pull requests run checks for the changed platforms. A shared workflow change runs all three suites. On `master`, web library changes publish both [npm packages](https://github.com/doradsoft/flip-book/actions/workflows/cd.yml) together. Swift and Android have independent release tags. Demo-only changes update GitHub Pages.
+Starting with `0.1.4`, both [npm packages](https://github.com/doradsoft/flip-book/actions/workflows/cd.yml), Swift Package Manager and Maven Central share one [release version](https://github.com/doradsoft/flip-book/releases/latest). A library change on `master` runs all three platform suites before CI tags the tested commit. Demo-only changes update GitHub Pages without publishing packages.
 
 - [Build, test and publish](docs/guides/contributing.md) · [Web architecture](docs/architecture.md) · [Performance benchmarks](docs/perf-benchmarks.md)
 - [Changelog](CHANGELOG.md) · [Report a problem](https://github.com/doradsoft/flip-book/issues/new) · [MIT license](license)

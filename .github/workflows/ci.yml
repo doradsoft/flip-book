@@ -33,10 +33,8 @@ jobs:
       web: ${{ steps.plan.outputs.web }}
       swift: ${{ steps.plan.outputs.swift }}
       kotlin: ${{ steps.plan.outputs.kotlin }}
-      npm: ${{ steps.plan.outputs.npm }}
+      release: ${{ steps.plan.outputs.release }}
       pages: ${{ steps.plan.outputs.pages }}
-      swift_tag: ${{ steps.plan.outputs.swift_tag }}
-      kotlin_release: ${{ steps.plan.outputs.kotlin_release }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -244,8 +242,6 @@ jobs:
 
   # ============================================================================
   # Verify Version Job - Ensure manifest versions stay in sync (PR only).
-  # Release versions are derived from git tags in the release job, so pull
-  # requests never carry version bumps.
   # ============================================================================
   verify-version:
     needs: changes
@@ -320,6 +316,9 @@ jobs:
 
       - name: Unit Tests with Coverage
         run: bun run test:coverage
+
+      - name: Test shared release and retry against a local Git remote
+        run: bash scripts/release.spec.sh
 
       - name: PR Artifact Contract Tests
         run: bun run test:pr-artifact
@@ -557,15 +556,15 @@ jobs:
             [[ "$KOTLIN_TESTS" == success ]]
           fi
 
-  kotlin-release:
-    name: Publish Android Maven package
+  release:
+    name: Release all libraries
     needs: [changes, build]
     if: >-
       !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/master' &&
-      github.event_name == 'push' && needs.changes.outputs.kotlin_release == 'true'
+      github.event_name == 'push' && needs.changes.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    concurrency: kotlin-release
+    concurrency: shared-release
     outputs:
       version: ${{ steps.publish.outputs.version }}
     permissions:
@@ -579,17 +578,31 @@ jobs:
         with:
           node-version-file: package.json
       - uses: ./.github/actions/setup-kotlin
-      - name: Publish the Android library and tag its source together
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile
+      - name: Push the SwiftPM tag and matching Maven repository atomically
         id: publish
         run: bash scripts/kotlin-publish.sh
 
+      # A release published with BOT_PAT triggers npm OIDC and the next version PR.
+      - name: Publish the existing tag as a GitHub release
+        if: steps.publish.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ secrets.BOT_PAT }}
+          VERSION: ${{ steps.publish.outputs.version }}
+        run: |
+          tag="v$VERSION"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --verify-tag --title "$tag" --generate-notes
+          fi
+
   kotlin-central:
     name: Sign Android for Maven Central
-    needs: [build, kotlin-release]
+    needs: [build, release]
     if: >-
       !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/master' &&
-      ((github.event_name == 'push' && needs.kotlin-release.result == 'success' &&
-        needs.kotlin-release.outputs.version != '') ||
+      ((github.event_name == 'push' && needs.release.result == 'success' &&
+        needs.release.outputs.version != '') ||
        (github.event_name == 'workflow_dispatch' && inputs.central_version != ''))
     permissions:
       contents: read
@@ -598,7 +611,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      RELEASE_VERSION: ${{ needs.kotlin-release.outputs.version || inputs.central_version }}
+      RELEASE_VERSION: ${{ needs.release.outputs.version || inputs.central_version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -607,9 +620,14 @@ jobs:
 
       - name: Match the source tag to the publication
         run: |
-          [[ "$RELEASE_VERSION" =~ ^0\.1\.[0-9]+$ ]]
-          source_commit=$(git rev-parse "refs/tags/kotlin-v$RELEASE_VERSION^{commit}")
+          [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$RELEASE_VERSION"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] && ! git show-ref --verify --quiet "refs/tags/$tag"; then
+            tag="kotlin-v$RELEASE_VERSION"
+          fi
+          source_commit=$(git rev-parse "refs/tags/$tag^{commit}")
           git merge-base --is-ancestor "$source_commit" "$GITHUB_SHA"
+          [[ "$GITHUB_EVENT_NAME" != push || "$source_commit" == "$GITHUB_SHA" ]]
           path="io/github/doradsoft/flip-book/$RELEASE_VERSION"
           revision=$(git log -1 --format=%H origin/maven -- "$path")
           test -n "$revision"
@@ -636,37 +654,6 @@ jobs:
         env:
           CENTRAL_CREDENTIALS: ${{ secrets.CENTRAL_CREDENTIALS }}
         run: node scripts/kotlin-central.mjs
-
-  swift-release:
-    name: Tag Swift package
-    needs: [changes, build]
-    if: >-
-      !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/master' &&
-      github.event_name == 'push' && needs.changes.outputs.swift_tag == 'true'
-    runs-on: ubuntu-latest
-    concurrency: swift-release
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: package.json
-      - name: Publish the validated revision as a Swift-only tag
-        run: |
-          tag=$(node scripts/platform-tag.mts swift)
-          if [[ -z "$tag" ]]; then
-            echo "Swift package already tagged at $GITHUB_SHA"
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -a "$tag" "$GITHUB_SHA" -m "FlipBook Swift package $tag"
-          git push origin "refs/tags/$tag"
-          echo "Swift package $tag at $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
   # ============================================================================
   # Deploy Job - Only on master push
@@ -703,66 +690,3 @@ jobs:
 
       - name: Deploy to GitHub Pages
         uses: actions/deploy-pages@v5
-
-  # ============================================================================
-  # Release Job - Create tag and GitHub release on master
-  # ============================================================================
-  release:
-    name: Release
-    runs-on: ubuntu-latest
-    needs: [changes, build]
-    if: >-
-      !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/master' &&
-      github.event_name == 'push' && needs.changes.outputs.npm == 'true'
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0 # Need git tags — the release version derives from them
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: package.json
-
-      - name: Install Dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Compute next version from tags
-        id: version
-        run: |
-          VERSION=$(node scripts/next-version.mts)
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
-
-      - name: Check if tag exists
-        id: check_tag
-        run: |
-          if git rev-parse "v${{ steps.version.outputs.version }}" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Create Release
-        if: steps.check_tag.outputs.exists == 'false'
-        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
-        with:
-          target_commitish: ${{ github.sha }}
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: ${{ steps.version.outputs.tag }}
-          generate_release_notes: true
-          token: ${{ secrets.BOT_PAT }}
-
-    outputs:
-      released: ${{ steps.check_tag.outputs.exists == 'false' }}
-      tag: ${{ steps.version.outputs.tag }}
-
-  # Note: Publishing is handled by cd.yml, which is triggered automatically
-  # when the release is created above. Using BOT_PAT ensures the release event
-  # triggers the CD workflow (GITHUB_TOKEN doesn't trigger other workflows).

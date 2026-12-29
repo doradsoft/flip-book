@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[[ "$RELEASE_VERSION" =~ ^0\.1\.[0-9]+$ ]]
+[[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 : "${SIGNING_KEY:?Missing Maven signing key}" "${SIGNING_PASSWORD:?Missing Maven signing password}"
 fingerprint=57527E3F3147878F2E45803E53DDC53A45CFDF8C
 export GNUPGHOME

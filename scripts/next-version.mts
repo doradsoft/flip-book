@@ -8,6 +8,8 @@
  * version, and a manifest ahead of the tag sequence (a deliberate major/minor
  * prep change) wins over the mechanical increment.
  *
+ * Include historical Swift and Kotlin tags so the shared release never reuses
+ * a version that a native consumer can already install.
  * Used by ci.yml (release job) and auto-bump-version.yml.
  */
 
@@ -22,10 +24,10 @@ export function nextReleaseVersion(
 	manifestVersion: string,
 ): string {
 	const released = tagNames
-		.map((t) => semver.parse(t.replace(/^v/, "")))
+		.map((t) => semver.parse(t.replace(/^(?:swift-|kotlin-)?v/, "")))
 		.filter((v): v is semver.SemVer => v !== null)
 		.sort(semver.rcompare)[0];
-	if (!semver.valid(manifestVersion)) {
+	if (semver.valid(manifestVersion) !== manifestVersion) {
 		throw new Error(`Invalid manifest version: ${manifestVersion}`);
 	}
 	if (!released) {
@@ -44,7 +46,7 @@ export function nextReleaseVersion(
 const rootDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 function main(): void {
-	const tags = execFileSync("git", ["tag", "-l", "v*"], {
+	const tags = execFileSync("git", ["tag", "-l", "v*", "kotlin-v*", "swift-v*"], {
 		encoding: "utf-8",
 		cwd: rootDir,
 	})

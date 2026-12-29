@@ -64,12 +64,11 @@ Copilot and agents follow the same workflow as above but should:
 
 ## Version Verification
 
-Versions are managed automatically — pull requests do not bump them.
+Starting with `0.1.4`, the two npm packages, SwiftPM and Maven Central share
+one `vX.Y.Z` release tag. Leave version updates to CI for routine changes.
 
-- The **release job** derives each release's version from git tags
-  (`scripts/next-version.mts`): the latest `v*` tag plus one prerelease/patch
-  increment. A manifest version ahead of the tag sequence (a deliberate
-  major/minor prep change) wins over the mechanical increment.
+- The **release job** uses `scripts/next-version.mts` to increment the latest
+  release's patch version. A higher manifest version takes precedence.
 - After each release, **Auto Bump Version** opens a pull request advancing the
   manifests to the next version so they stay ahead of the tags.
 - The **Verify Version Sync** check (pre-commit hook and PR job) only enforces
@@ -78,6 +77,5 @@ Versions are managed automatically — pull requests do not bump them.
 
 ### Deliberate version jumps
 
-To release a specific version (e.g. `1.0.0` instead of the next alpha), set it
-in all four manifests on a PR. The release job honors a manifest version that
-is ahead of the tag sequence.
+To release a specific version such as `1.0.0`, set it in all four manifests
+on a PR and refresh `bun.lock` with `bun install --lockfile-only`.

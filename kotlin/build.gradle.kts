@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+
 plugins {
     id("com.android.library") version "9.5.3"
     `maven-publish`
@@ -5,7 +7,9 @@ plugins {
 
 group = "io.github.doradsoft"
 val publishedVariant = "release"
-version = providers.gradleProperty("releaseVersion").getOrElse("0.1.0-SNAPSHOT")
+version = providers.gradleProperty("releaseVersion").getOrElse(
+    (JsonSlurper().parse(file("../package.json")) as Map<*, *>)["version"].toString() + "-SNAPSHOT"
+)
 
 android {
     namespace = "io.github.doradsoft.flipbook"

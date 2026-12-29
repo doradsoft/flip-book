@@ -20,11 +20,14 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-kotlin
 
+      - name: Read the shared version for local staging
+        run: echo "RELEASE_VERSION=$(node -p "require('../package.json').version")" >> "$GITHUB_ENV"
+
       - name: Run unit tests, lint, and stage the release locally
         run: |
           ./gradlew --no-daemon --init-script coverage.init.gradle \
             createDebugUnitTestCoverageReport lintDebug assembleRelease \
-            publishReleasePublicationToStagingRepository -PreleaseVersion=0.1.0
+            publishReleasePublicationToStagingRepository "-PreleaseVersion=$RELEASE_VERSION"
 
       - name: Require executed unit tests
         run: |
@@ -59,24 +62,26 @@ jobs:
       - name: Verify the staged Maven artifacts
         run: |
           python3 - <<'PY'
+          import os
           from io import BytesIO
           from pathlib import Path
           from zipfile import ZipFile
           import xml.etree.ElementTree as ET
 
-          repo = Path("build/repository/io/github/doradsoft/flip-book/0.1.0")
+          version = os.environ["RELEASE_VERSION"]
+          repo = Path("build/repository/io/github/doradsoft/flip-book") / version
           package = "io/github/doradsoft/flipbook/FlipBook"
-          with ZipFile(repo / "flip-book-0.1.0.aar") as aar:
+          with ZipFile(repo / f"flip-book-{version}.aar") as aar:
               with ZipFile(BytesIO(aar.read("classes.jar"))) as classes:
                   if not classes.read(f"{package}.class"):
                       raise SystemExit("Empty FlipBook.class")
           for kind, suffix in (("sources", "kt"), ("javadoc", "html")):
-              with ZipFile(repo / f"flip-book-0.1.0-{kind}.jar") as jar:
+              with ZipFile(repo / f"flip-book-{version}-{kind}.jar") as jar:
                   if not jar.read(f"{package}.{suffix}"):
                       raise SystemExit(f"Empty FlipBook entry in the {kind} jar")
-          pom = ET.parse(repo / "flip-book-0.1.0.pom")
+          pom = ET.parse(repo / f"flip-book-{version}.pom")
           expected = {"groupId": "io.github.doradsoft", "artifactId": "flip-book",
-                      "version": "0.1.0", "packaging": "aar"}
+                      "version": version, "packaging": "aar"}
           for field, value in expected.items():
               if pom.findtext(f"{{*}}{field}") != value:
                   raise SystemExit(f"Expected {field}={value} in the staged POM")
