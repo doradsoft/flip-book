@@ -17,9 +17,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+/** Dispatch touch sequences through the view hierarchy so child interception participates. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class FlipBookTouchTest : FlipBookFixture() {
+    /** The moving pages are hidden from accessibility until the reader settles. */
     @Test
     fun `a rightward swipe over clickable content moves both pages but commits only on release`() {
         val current = requireNotNull(book.currentPage())
@@ -40,6 +42,7 @@ class FlipBookTouchTest : FlipBookFixture() {
         assertEquals(listOf(2), commits)
     }
 
+    /** Cancellation takes precedence even after a drag passes the normal commit distance. */
     @Test
     fun `cancelling a long drag restores the page and permits a fresh turn`() {
         val current = requireNotNull(book.currentPage())
@@ -59,6 +62,7 @@ class FlipBookTouchTest : FlipBookFixture() {
         assertEquals(listOf(0), commits)
     }
 
+    /** Cross the scroller boundary in both directions to check ownership at the initial contact. */
     @Test
     fun `a nested horizontal scroller owns only drags that start inside it`() {
         val scroller = HorizontalScrollView(activity).apply {
@@ -84,6 +88,7 @@ class FlipBookTouchTest : FlipBookFixture() {
         assertEquals(listOf(2), commits)
     }
 
+    /** A late horizontal movement must preserve the vertical gesture's original intent. */
     @Test
     fun `a tap clicks the book but a vertical gesture neither clicks nor turns`() {
         var clicks = 0

@@ -16,6 +16,7 @@ abstract class FlipBookFixture {
     protected lateinit var book: FlipBook
     protected val commits = mutableListOf<Int>()
 
+    /** Start on an interior page so either direction can turn without hitting a boundary. */
     @Before
     fun openBook() {
         controller = Robolectric.buildActivity(Activity::class.java).setup()
@@ -47,6 +48,7 @@ abstract class FlipBookFixture {
         book.layout(0, 0, 600, 400)
     }
 
+    /** Exercise normal window detachment and release the activity between tests. */
     @After
     fun closeBook() {
         controller.close()

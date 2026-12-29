@@ -18,11 +18,13 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 
+/** Exercise the public pager API and Android focus dispatch in an attached activity. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class FlipBookViewTest : FlipBookFixture() {
     private val advance = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)
 
+    /** Changing the system preference should take effect without recreating the reader. */
     @Test
     fun `default book honors changes to system animation scale on each turn`() {
         val reader = FlipBook(activity, 10..12)
@@ -45,6 +47,7 @@ class FlipBookViewTest : FlipBookFixture() {
         assertEquals(listOf(11, 12), commits)
     }
 
+    /** Preserve the incoming page's scroll position and expose only that page to accessibility. */
     @Test
     fun `keyboard turn keeps the overlapping pages and recycles only the distant view`() {
         val previous = requireNotNull(book.pageAt(0))
@@ -72,6 +75,7 @@ class FlipBookViewTest : FlipBookFixture() {
         assertEquals(3, book.childCount)
     }
 
+    /** Replacing an adapter must release its views with their original focus settings. */
     @Test
     fun `focus follows the visible page and detached pages regain their own policies`() {
         val adapter = requireNotNull(book.adapter)
@@ -106,6 +110,7 @@ class FlipBookViewTest : FlipBookFixture() {
         assertEquals(listOf(2), commits)
     }
 
+    /** Hosts rely on the return value to decide whether to dispatch a key elsewhere. */
     @Test
     fun `unavailable books decline forwarded keys and the last page consumes without turning`() {
         book.keyboardTurnsAllowed = { false }
@@ -126,6 +131,7 @@ class FlipBookViewTest : FlipBookFixture() {
         assertTrue(commits.isEmpty())
     }
 
+    /** Drive individual frames to observe the committed page while an animation is in progress. */
     @Test
     fun `animated turns publish once after settling and a snap cancels pending motion`() {
         book.reducedMotionProvider = { false }
@@ -156,6 +162,7 @@ class FlipBookViewTest : FlipBookFixture() {
         layoutBook()
     }
 
+    /** Invalid navigation must leave the already bound preview intact. */
     @Test
     fun `a preview can select its only page before the adapter is available`() {
         val preview = FlipBook(activity)
