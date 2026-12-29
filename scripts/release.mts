@@ -1,10 +1,8 @@
 /**
- * Release script that automates:
- * 1. Moving [Unreleased] changelog entries to a versioned section
- * 2. Updating the version in package.json files
- * 3. Creating a git tag
+ * Prepare a version change for review. Only master CI may publish a shared
+ * tag, because it must land atomically with the Android repository.
  *
- * Usage: node scripts/release.mts [patch|minor|major|prerelease]
+ * Usage: node scripts/release.mts [patch|minor|major]
  */
 
 import { execSync } from "node:child_process";
@@ -15,7 +13,7 @@ import semver from "semver";
 
 const rootDir = join(import.meta.dirname, "..");
 
-type ReleaseType = "patch" | "minor" | "major" | "prerelease";
+type ReleaseType = "patch" | "minor" | "major";
 
 function getCurrentVersion(): string {
 	const packageJson = JSON.parse(readFileSync(join(rootDir, "package.json"), "utf-8"));
@@ -30,18 +28,6 @@ function writePackageJson(pkgPath: string, packageJson: Record<string, unknown>)
 		"$1\n\n$2",
 	);
 	writeFileSync(pkgPath, text);
-}
-
-function getNextVersion(releaseType: ReleaseType): string {
-	const rootPkgPath = join(rootDir, "package.json");
-	const packageJson = JSON.parse(readFileSync(rootPkgPath, "utf-8"));
-	const next = semver.inc(packageJson.version, releaseType);
-	if (!next) {
-		throw new Error(`Cannot bump ${packageJson.version} as ${releaseType}`);
-	}
-	packageJson.version = next;
-	writePackageJson(rootPkgPath, packageJson);
-	return next;
 }
 
 function updateChangelog(version: string): void {
@@ -90,7 +76,7 @@ function updateChangelog(version: string): void {
 }
 
 function syncPackageVersions(version: string): void {
-	const packages = ["base/package.json", "react/package.json", "react/example/package.json"];
+	const packages = ["package.json", "base/package.json", "react/package.json", "react/example/package.json"];
 
 	for (const pkg of packages) {
 		const pkgPath = join(rootDir, pkg);
@@ -105,38 +91,18 @@ function syncPackageVersions(version: string): void {
 	console.log("✅ Synced bun.lock workspace versions");
 }
 
-function createGitCommitAndTag(version: string): void {
-	execSync("git add -A", { cwd: rootDir });
-	execSync(`git commit -m "chore: release v${version}"`, { cwd: rootDir });
-	execSync(`git tag -a v${version} -m "Release v${version}"`, { cwd: rootDir });
-	console.log(`✅ Created git commit and tag v${version}`);
-}
-
 function main(): void {
-	const releaseType = (process.argv[2] as ReleaseType) || "prerelease";
-
-	if (!["patch", "minor", "major", "prerelease"].includes(releaseType)) {
-		console.error("❌ Invalid release type. Use: patch, minor, major, or prerelease");
-		process.exit(1);
+	const releaseType = (process.argv[2] as ReleaseType) || "patch";
+	if (!["patch", "minor", "major"].includes(releaseType)) {
+		throw new Error("Expected patch, minor or major");
 	}
 
 	const currentVersion = getCurrentVersion();
-	console.log(`📦 Current version: ${currentVersion}`);
-
-	const nextVersion = getNextVersion(releaseType);
-	console.log(`🚀 Releasing version: ${nextVersion}`);
-
+	const nextVersion = semver.inc(currentVersion, releaseType);
+	if (!nextVersion) throw new Error("Cannot increment " + currentVersion);
 	updateChangelog(nextVersion);
 	syncPackageVersions(nextVersion);
-	createGitCommitAndTag(nextVersion);
-
-	console.log(`
-✨ Release v${nextVersion} complete!
-
-Next steps:
-  git push origin master --tags
-  npm publish --access public --provenance (in base/ and react/ directories)
-`);
+	console.log("Review the changes and submit a pull request for v" + nextVersion);
 }
 
 main();

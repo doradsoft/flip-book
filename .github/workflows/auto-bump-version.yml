@@ -9,7 +9,7 @@ jobs:
     if: startsWith(github.event.release.tag_name, 'v')
     name: Bump Version
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     permissions:
       contents: read
     steps:
@@ -55,6 +55,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.BOT_PAT }}
         run: |
+          if git diff --quiet; then
+            echo "The manifests already contain $NEXT_VERSION"
+            exit 0
+          fi
           BRANCH="codex/bump-version-$NEXT_VERSION"
           git switch -c "$BRANCH"
           git config user.name "github-actions[bot]"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[[ "$RELEASE_VERSION" =~ ^0\.1\.[0-9]+$ ]]
+[[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 : "${SIGNING_KEY:?Missing Maven signing key}" "${SIGNING_PASSWORD:?Missing Maven signing password}"
 fingerprint=57527E3F3147878F2E45803E53DDC53A45CFDF8C
 export GNUPGHOME
@@ -14,11 +14,12 @@ gpg --batch --list-secret-keys "$fingerprint" > /dev/null
 version=$RELEASE_VERSION
 path=io/github/doradsoft/flip-book/$version
 mkdir -p "bundle/$path"
+: > central.sha256
 for suffix in .aar .module .pom -sources.jar -javadoc.jar; do
   file="flip-book-$version$suffix"
   original="staged/$path/$file"
   [[ -s "$original" && ! -L "$original" ]]
-  echo "$(cat "$original.sha256")  $original" | sha256sum --check
+  echo "$(cat "$original.sha256")  $original" | tee -a central.sha256 | sha256sum --check
   cp "$original" "bundle/$path/"
   (
     cd "bundle/$path"

@@ -8,8 +8,7 @@ alwaysApply: false
 
 Never run `npm publish` or create GitHub releases manually.
 
-- CI classifies changes and checks the affected platforms. The required Build job verifies all selected jobs.
-- Web package changes on master cut a `v*` release with `scripts/next-version.mts`. The release event triggers `cd.yml` via `BOT_PAT`. Both npm publishers use the `doradsoft/flip-book` repository and the `npm` environment. Keep `html-flip-book-vanilla` and `html-flip-book-react` stable for consumers.
-- The auto-bump workflow prepares the next web version on master. Leave manifest versions synchronized.
-- A release of the Swift package tags its tested commit as `swift-v0.1.N`. Pin the tagged commit in consuming Xcode projects. Swift-only changes do not release npm packages or deploy Pages.
-- Kotlin publishes the Android AAR, metadata, sources and documentation to the public `maven` branch with a matching `kotlin-v0.1.N` tag. Never edit the published branch by hand.
+- Library releases on `master` require all three platform suites to pass the Build check. Tests, tooling, docs and demo changes alone do not publish packages. Only web library and demo changes deploy Pages.
+- Starting with `0.1.4`, CI uses `scripts/next-version.mts` to choose one `vX.Y.Z` tag for GitHub, SwiftPM, npm and Maven Central. Keep historical tags intact. The auto-bump workflow prepares the next shared version. Keep all four manifest versions synchronized.
+- The release event triggers `cd.yml` via `BOT_PAT`. Both npm publishers use the `doradsoft/flip-book` repository and the `npm` environment. Preserve the names `html-flip-book-vanilla` and `html-flip-book-react`.
+- CI publishes Android artifacts to the public `maven` branch and signs those files for Central in the `master`-only `maven-central` environment. Keep signing retries available for earlier `kotlin-vX.Y.Z` tags. Never edit the published branch by hand.

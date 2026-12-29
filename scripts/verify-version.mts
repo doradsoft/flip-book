@@ -4,8 +4,7 @@
  * Ensures all package.json versions are in sync.
  *
  * Release versions are derived from git tags (scripts/next-version.mts), so
- * pull requests no longer bump the manifests — only the sync invariant is
- * enforced here, as a pre-commit hook and in CI.
+ * this hook checks that all manifests agree on a stable release version.
  */
 
 import { readFileSync } from "node:fs";
@@ -54,6 +53,13 @@ function verifyVersionsSync(): boolean {
 	for (const pkg of versions) {
 		const icon = pkg.version === baseVersion ? "✓" : "✗";
 		console.log(`   ${icon} ${pkg.name}: ${pkg.version}`);
+	}
+
+	// SwiftPM, npm and Maven share stable versions starting with 0.1.4.
+	const parts = baseVersion.split(".");
+	if (parts.length !== 3 || !parts.every((part) => /^(0|[1-9]\d*)$/.test(part))) {
+		console.error("   Expected a stable X.Y.Z release version.");
+		return false;
 	}
 
 	if (mismatches.length > 0) {

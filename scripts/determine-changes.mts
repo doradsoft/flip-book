@@ -35,10 +35,8 @@ const none = {
 	web: false,
 	swift: false,
 	kotlin: false,
-	npm: false,
+	release: false,
 	pages: false,
-	swift_tag: false,
-	kotlin_release: false,
 };
 type Action = keyof typeof none;
 
@@ -46,11 +44,11 @@ function webActions(file: string): Action[] {
 	if (file.startsWith("react/example/")) return ["web", "pages"];
 	if (webBuildInputs.has(file) || /^(base|react|assets)\//.test(file)) {
 		if (file.includes("/__tests__/") || /\.test\.tsx?$/.test(file)) return ["web"];
-		return ["web", "npm", "pages"];
+		return ["release", "pages"];
 	}
 	if (/^(vanilla|e2e|perf)\//.test(file)) return ["web"];
 	if (
-		/^scripts\/(coverage-|e2e-|merge-coverage|next-version|perf\/|release\.|verify-version)/.test(
+		/^scripts\/(coverage-|e2e-|merge-coverage|next-version|npm-publish|perf\/|release\.|verify-version)/.test(
 			file,
 		)
 	) {
@@ -60,13 +58,13 @@ function webActions(file: string): Action[] {
 }
 
 function nativeActions(file: string): Action[] {
-	if (file === "Package.swift" || file.startsWith("swift/Sources/")) return ["swift", "swift_tag"];
+	if (file === "Package.swift" || file.startsWith("swift/Sources/")) return ["release"];
 	if (/^(swift\/|\.swift|Package\.resolved$|scripts\/swift-)/.test(file)) return ["swift"];
 	if (
 		kotlinBuildInputs.has(file) ||
 		/^kotlin\/(src\/main|gradle|buildSrc|build-logic)\//.test(file)
 	) {
-		return ["kotlin", "kotlin_release"];
+		return ["release"];
 	}
 	if (/^(kotlin\/|scripts\/kotlin-|\.github\/actions\/setup-kotlin\/)/.test(file)) return ["kotlin"];
 	if (/^\.github\/workflows\/kotlin[^/]*\.yml$/.test(file)) return ["kotlin"];
@@ -85,17 +83,16 @@ function actionsFor(file: string): Action[] {
 	return actions.length ? actions : ["web", "swift", "kotlin"];
 }
 
-/** Select CI separately from releases, accumulating every action across the diff. */
+/** A shared release requires all platform checks. Pages follows only the web inputs. */
 export function planChanges(files: string[]) {
 	const selected = new Set(files.flatMap(actionsFor));
+	const release = selected.has("release");
 	return {
-		web: selected.has("web"),
-		swift: selected.has("swift"),
-		kotlin: selected.has("kotlin"),
-		npm: selected.has("npm"),
+		web: release || selected.has("web"),
+		swift: release || selected.has("swift"),
+		kotlin: release || selected.has("kotlin"),
+		release,
 		pages: selected.has("pages"),
-		swift_tag: selected.has("swift_tag"),
-		kotlin_release: selected.has("kotlin_release"),
 	};
 }
 
