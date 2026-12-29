@@ -188,6 +188,36 @@ final class FlipBookTests: XCTestCase {
         XCTAssertNil(tracker.finish(completed: true, token: current))
     }
 
+    func testDiscardingAPendingTurnInvalidatesItsCompletionEvenAfterRetry() throws {
+        var tracker = FlipBookTurnTracker()
+        let event = FlipBookTurnEvent(
+            sourceIndex: 1, targetIndex: 0, pageID: 10, animated: true, interactive: false
+        )
+        let original = try XCTUnwrap(tracker.begin(event))
+        tracker.cancelPending()
+        XCTAssertFalse(tracker.hasPendingTurn)
+        XCTAssertNil(tracker.finish(completed: true))
+
+        let retry = try XCTUnwrap(tracker.begin(event))
+        XCTAssertNil(tracker.finish(completed: true, token: original))
+        XCTAssertEqual(tracker.finish(completed: true, token: retry), .completed(event))
+    }
+
+    func testTransitionPreferenceCanChangeWhileReducedMotionIsActive() {
+        var config = FlipBookConfiguration.hebrew(usesSpread: true, reduceMotion: true)
+        config.transitionStyle = .scroll
+        config.reduceMotion = false
+        XCTAssertEqual(config.transitionStyle, .scroll)
+        XCTAssertFalse(config.doubleSided)
+
+        config.reduceMotion = true
+        config.transitionStyle = .pageCurl
+        XCTAssertEqual(config.transitionStyle, .scroll)
+        XCTAssertFalse(config.doubleSided)
+        config.reduceMotion = false
+        XCTAssertTrue(config.doubleSided)
+    }
+
     func testMotionAndSpreadChangesDeriveValidSpineAndLeafCount() {
         var config = FlipBookConfiguration.hebrew(usesSpread: true, reduceMotion: true)
         XCTAssertEqual(config.transitionStyle, .scroll)
@@ -222,6 +252,10 @@ final class FlipBookTests: XCTestCase {
     func testBothReadingDirectionsConstrainNeighborsToTheBook() {
         for direction in [FlipBookLayoutDirection.rightToLeft, .leftToRight] {
             let order = FlipBookNavigationPolicy.spreadPaneOrder(layoutDirection: direction)
+            XCTAssertNil(
+                FlipBookNavigationPolicy.spreadNeighbor(
+                    pageIndex: 0, pane: order[0], edge: .after, pageCount: 0, layoutDirection: direction
+                ))
             XCTAssertNil(
                 FlipBookNavigationPolicy.spreadNeighbor(
                     pageIndex: 0, pane: order[0], edge: .before, pageCount: 2, layoutDirection: direction

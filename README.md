@@ -14,7 +14,7 @@ Build a reader for the web, iPhone, iPad or Android. Flip Book handles page turn
 | [iPhone and iPad](#swiftui) | [![Swift coverage](https://codecov.io/gh/doradsoft/flip-book/branch/master/graph/badge.svg?flag=swift)](https://app.codecov.io/gh/doradsoft/flip-book?flags%5B0%5D=swift) | [![Swift package version](https://img.shields.io/github/v/release/doradsoft/flip-book?label=SwiftPM)](https://github.com/doradsoft/flip-book/releases/latest) |
 | [Android](#kotlin) | [![Android unit coverage](https://codecov.io/gh/doradsoft/flip-book/branch/master/graph/badge.svg?flag=kotlin)](https://app.codecov.io/gh/doradsoft/flip-book?flags%5B0%5D=kotlin) | [![Android Maven version](https://img.shields.io/maven-central/v/io.github.doradsoft/flip-book?label=Maven%20Central)](https://central.sonatype.com/artifact/io.github.doradsoft/flip-book) |
 
-Select a coverage badge to inspect the source files in Codecov. Web coverage combines unit and browser tests. Swift combines iPhone and iPad simulator runs. Android counts JVM unit tests. View code exercised only on a device appears as uncovered. Unchanged modules keep their last report. [How to reproduce the reports](docs/guides/contributing.md#coverage).
+Select a coverage badge to inspect the source files in Codecov. Web coverage combines unit and browser tests. Swift combines iPhone and iPad simulator runs. Android counts JVM tests, including Robolectric tests of the pager view. Unchanged modules keep their last report. [How to reproduce the reports](docs/guides/contributing.md#coverage).
 
 ## Choose a reader
 
