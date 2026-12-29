@@ -48,6 +48,51 @@ final class FlipBookReaderTests: XCTestCase {
             ),
             1
         )
+        XCTAssertNil(
+            FlipBookVisiblePosition.logicalIndex(
+                in: [companion], usesSpreadLeaves: true, indexByID: [AnyHashable(2): 1]
+            )
+        )
+    }
+
+    @MainActor
+    func testHebrewCurlDataSourcePairsLeavesAndStopsAtBothEnds() throws {
+        let coordinator = FlipBookReaderCoordinator<Int, Text>()
+        let container = FlipBookContainerViewController()
+        let reader = FlipBookReader(
+            pages: [10, 30].map { FlipBookPageDescriptor(id: $0) },
+            selection: .constant(10),
+            configuration: .hebrew(usesSpread: true)
+        ) { id, pane in Text("\(id) \(pane.rawValue)") }
+        coordinator.configure(container: container, parent: reader)
+
+        let controller = try XCTUnwrap(container.children.first as? UIPageViewController)
+        let visible = try XCTUnwrap(controller.viewControllers?.first as? FlipBookHostingController)
+        let first = try XCTUnwrap(
+            visible.pane == .companion
+                ? visible
+                : coordinator.pageViewController(controller, viewControllerBefore: visible)
+                    as? FlipBookHostingController
+        )
+        XCTAssertEqual(first.pane, .companion)
+        XCTAssertEqual(first.pageID, AnyHashable(10))
+        XCTAssertNil(coordinator.pageViewController(controller, viewControllerBefore: first))
+
+        var leaf = first
+        for (id, pane) in [(10, FlipBookPane.primary), (30, .companion), (30, .primary)] {
+            let next = try XCTUnwrap(
+                coordinator.pageViewController(controller, viewControllerAfter: leaf) as? FlipBookHostingController
+            )
+            XCTAssertEqual(next.pageID, AnyHashable(id))
+            XCTAssertEqual(next.pane, pane)
+            let previous = try XCTUnwrap(
+                coordinator.pageViewController(controller, viewControllerBefore: next) as? FlipBookHostingController
+            )
+            XCTAssertEqual(previous.pageID, leaf.pageID)
+            XCTAssertEqual(previous.pane, leaf.pane)
+            leaf = next
+        }
+        XCTAssertNil(coordinator.pageViewController(controller, viewControllerAfter: leaf))
     }
 
     @MainActor
@@ -234,6 +279,9 @@ final class FlipBookReaderTests: XCTestCase {
         let hosted = try XCTUnwrap(controller.viewControllers?.first as? FlipBookHostingController)
         XCTAssertEqual(hosted.pageID, AnyHashable(20))
         XCTAssertEqual(selected, 20)
+        coordinator.configure(container: container, parent: reader([10]))
+        let replacement = try XCTUnwrap(container.children.first as? UIPageViewController)
+        XCTAssertNil(coordinator.pageViewController(replacement, viewControllerAfter: hosted))
         coordinator.configure(container: container, parent: reader([]))
         XCTAssertTrue(container.children.isEmpty)
     }

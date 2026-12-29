@@ -1,6 +1,16 @@
-// Enable coverage for the local JVM tests without instrumenting published builds.
+// Add the Android view suite to the JVM tests for coverage runs.
 beforeProject { project ->
     project.pluginManager.withPlugin("com.android.library") {
         project.android.buildTypes.debug.enableUnitTestCoverage = true
+        project.android.testOptions.unitTests.includeAndroidResources = true
+        project.android.sourceSets.test.kotlin.srcDir("src/robolectric/kotlin")
+        project.dependencies.add("testImplementation", "org.robolectric:robolectric:4.18.1")
+    }
+    project.pluginManager.withPlugin("jacoco") {
+        project.tasks.withType(Test).configureEach {
+            // Robolectric loads the pager through a sandbox without a source location.
+            jacoco.includeNoLocationClasses = true
+            jacoco.includes = ["io.github.doradsoft.flipbook.*"]
+        }
     }
 }

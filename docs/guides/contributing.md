@@ -42,10 +42,10 @@ To test touch input, run `bash swift/UITests/run.sh <simulator-udid>` on a Mac w
 The Android library in `kotlin/` uses the Gradle wrapper, JDK 25 and Android SDK 37.1. To run the checks and inspect a local Maven publication, run the following in that directory.
 
 ```shell
-./gradlew testDebugUnitTest lintDebug assembleRelease publishReleasePublicationToStagingRepository
+./gradlew --init-script coverage.init.gradle testDebugUnitTest lintDebug assembleRelease publishReleasePublicationToStagingRepository
 ```
 
-The local repository is in `kotlin/build/repository`. The generated AAR, sources and API documentation are verified in CI.
+The init script adds the Robolectric view tests in `src/robolectric/kotlin`. Run `./gradlew testDebugUnitTest` on its own for the fast logic tests. CI runs both suites and verifies the generated AAR, sources and API documentation in `kotlin/build/repository`.
 
 - Pull requests and merge groups validate the affected platforms. Shared CI changes validate all three. The required Build check collects the selected results.
 - On master, web package changes create a `v*` release. The `cd.yml` workflow uses npm trusted publishing for `html-flip-book-vanilla` and `html-flip-book-react`. Both publishers point to `doradsoft/flip-book` and use the `npm` environment.
@@ -61,7 +61,7 @@ The README shows Codecov coverage for `master`. Each library has its own flag. C
 | --- | --- |
 | `base`, `react` | After installing Playwright browsers, run `bun run ci-test` from the repository root. The merger splits unit and browser coverage into `.coverage/merged/base.lcov` and `.coverage/merged/react.lcov`. Codacy receives the complete web report. |
 | `swift` | Run the simulator command above once per device family with `-enableCodeCoverage YES -resultBundlePath iPhone.xcresult` and then with an iPad destination and `iPad.xcresult`. Follow the commands below to combine both runs. A line hit on either device counts once. |
-| `kotlin` | From `kotlin/`, run the Android commands below. The converter checks `build/kotlin.lcov` against the JaCoCo totals, including Android views the JVM tests never load. |
+| `kotlin` | From `kotlin/`, run the Android commands below. The JVM suite includes Robolectric tests of touch, keyboard and focus behavior on Android API 35. The converter checks `build/kotlin.lcov` against JaCoCo totals for all library classes. |
 
 ```sh
 for device in iPhone iPad; do
