@@ -83,6 +83,16 @@ class PageTurnsTest {
         assertEquals(WIDTH + DRAG.toInt(), rtl.pageLeft(POSITION, POSITION + 1, WIDTH, reverse))
     }
 
+    /** Transforming a scrolling page preserves the physical direction of the existing layout geometry. */
+    @Test
+    fun `scroll translation follows the finger in physical pixels`() {
+        val rtlOffset = rtl.drag(POSITION, 0f, -DRAG, WIDTH)
+        val ltrOffset = ltr.drag(POSITION, 0f, DRAG, WIDTH)
+        assertEquals(-DRAG, rtl.pageTranslationX(rtlOffset), 0f)
+        assertEquals(DRAG, ltr.pageTranslationX(ltrOffset), 0f)
+        assertEquals(0f, rtl.pageTranslationX(0f), 0f)
+    }
+
     /** LTR advancement reverses physical movement and preserves logical page order. */
     @Test
     fun `LTR drag and RTL drag mirror the same logical turn`() {

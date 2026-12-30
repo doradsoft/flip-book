@@ -37,6 +37,9 @@ internal class PageTurns(
     fun pageLeft(position: Int, page: Int, width: Int, offset: Float): Int =
         (((page - position) * width - offset) * order.nextPageSide).toInt()
 
+    /** Physical translation equivalent to the logical drag portion of [pageLeft]. */
+    fun pageTranslationX(offset: Float): Float = -offset * order.nextPageSide
+
     fun keyboardDelta(keyCode: Int): Int = when (keyCode) {
         KeyEvent.KEYCODE_DPAD_LEFT -> order.direction.forward
         KeyEvent.KEYCODE_DPAD_RIGHT -> -order.direction.forward

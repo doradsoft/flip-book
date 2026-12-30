@@ -75,6 +75,21 @@ class FlipBookViewTest : FlipBookFixture() {
         assertEquals(3, book.childCount)
     }
 
+    /** Content growth in one page must not remeasure unchanged parked pages. */
+    @Test
+    fun `a dirty page is measured without disturbing clean neighbors`() {
+        val current = requireNotNull(book.currentPage()) as PageView
+        val next = requireNotNull(book.pageAt(2)) as PageView
+        val currentMeasures = current.measureCount
+        val nextMeasures = next.measureCount
+
+        current.requestLayout()
+        layoutBook()
+
+        assertEquals(currentMeasures + 1, current.measureCount)
+        assertEquals(nextMeasures, next.measureCount)
+    }
+
     /** Replacing an adapter must release its views with their original focus settings. */
     @Test
     fun `focus follows the visible page and detached pages regain their own policies`() {
@@ -139,7 +154,8 @@ class FlipBookViewTest : FlipBookFixture() {
         assertTrue(book.handlePageTurnKey(advance))
         ShadowSystemClock.advanceBy(Duration.ofMillis(50))
         book.computeScroll()
-        assertTrue(current.left in 1 until book.width)
+        assertEquals(0, current.left)
+        assertTrue(current.translationX > 0f && current.translationX < book.width)
         assertSame(current, book.currentPage())
         assertTrue(commits.isEmpty())
         assertTrue(book.handlePageTurnKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PAGE_UP)))

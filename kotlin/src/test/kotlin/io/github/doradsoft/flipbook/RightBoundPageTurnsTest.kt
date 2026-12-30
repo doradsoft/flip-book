@@ -33,6 +33,7 @@ class RightBoundPageTurnsTest {
             assertEquals(displacement - WIDTH, book.pageLeft(CENTER, 2, WIDTH, offset))
             assertEquals(displacement, book.pageLeft(CENTER, CENTER, WIDTH, offset))
             assertEquals(displacement + WIDTH, book.pageLeft(CENTER, 0, WIDTH, offset))
+            assertEquals(movement, book.pageTranslationX(offset), 0f)
         }
     }
 

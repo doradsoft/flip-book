@@ -16,6 +16,16 @@ abstract class FlipBookFixture {
     protected lateinit var book: FlipBook
     protected val commits = mutableListOf<Int>()
 
+    protected inner class PageView : FrameLayout(activity) {
+        var measureCount = 0
+            private set
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            measureCount++
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
+
     /** Start on an interior page so either direction can turn without hitting a boundary. */
     @Before
     fun openBook() {
@@ -26,7 +36,7 @@ abstract class FlipBookFixture {
         book.adapter = object : FlipBook.PageAdapter {
             override fun bindPage(position: Int, recycled: View?): View {
                 check(recycled?.parent == null)
-                return (recycled ?: FrameLayout(activity)).apply {
+                return (recycled ?: PageView()).apply {
                     tag = position
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
                 }
