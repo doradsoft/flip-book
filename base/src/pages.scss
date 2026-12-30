@@ -37,6 +37,14 @@
   --inner-shadow-edge: right;
 }
 
+// Fully masked paper keeps its layout for the next turn without needing
+// a 3D layer or backface culling. A masked scrollport alone can sit on an
+// exposed underlay, so only the mask on the paper itself qualifies.
+.page--paper.flipbook-layout-dormant {
+  transform-style: flat;
+  backface-visibility: visible;
+}
+
 .page::before,
 .page::after {
   // Only the paper overlays consume the owning page's live values.

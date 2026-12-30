@@ -48,6 +48,19 @@ for (const direction of ["ltr", "rtl"] as const) {
 			Reflect.set(window, "__retainedBook", book);
 		}, direction);
 		const host = page.locator("#retained-book");
+		const paper = host.locator('[data-page-index="18"]');
+		await expect(paper).toHaveClass(/flipbook-layout-dormant/);
+		await expect(paper).toHaveCSS("transform-style", "flat");
+		await expect(paper).toHaveCSS("backface-visibility", "visible");
+		const preparedBox = await paper.boundingBox();
+		expect(preparedBox?.width).toBeGreaterThan(0);
+		// The adjacent underlay needs its 3D paper even with a masked pane.
+		const underlay = host.locator('[data-page-index="16"]');
+		await expect(underlay.locator(".flipbook-page-scrollport")).toHaveClass(
+			/flipbook-layout-dormant/,
+		);
+		await expect(underlay).toHaveCSS("transform-style", "preserve-3d");
+		await expect(underlay).toHaveCSS("backface-visibility", "hidden");
 		const dormant = host.locator('[data-page-index="18"] > .flipbook-page-scrollport');
 		expect(
 			await dormant.evaluate((element) => (element as HTMLElement).style.contentVisibility),
@@ -65,6 +78,10 @@ for (const direction of ["ltr", "rtl"] as const) {
 		const before = await original.boundingBox();
 		await original.evaluate((element) => Reflect.set(window, "__retainedOriginal", element));
 		await page.evaluate(() => Reflect.get(window, "__retainedBook").jumpToPage(17));
+		await expect(paper).not.toHaveClass(/flipbook-layout-dormant/);
+		await expect(paper).toHaveCSS("transform-style", "preserve-3d");
+		await expect(paper).toHaveCSS("backface-visibility", "hidden");
+		expect((await paper.boundingBox())?.width).toBe(preparedBox?.width);
 		// This chapter remains inside React's mount window after the turn.
 		const mountedPort = host.locator('[data-page-index="10"] > .flipbook-page-scrollport');
 		expect(
