@@ -36,9 +36,10 @@ public struct FlipBookConfiguration: Equatable, Sendable {
     public var allowsTapToTurn: Bool
     public var axis: FlipBookAxis
 
-    // Text direction is independent of the ordering of vertically stacked pages.
+    // Single sheets use UIKit's physical edges. A top-bound calendar always
+    // advances up, and a centered spread already orders its own leaf pairs.
     var navigationDirection: FlipBookLayoutDirection {
-        axis == .vertical ? .leftToRight : layoutDirection
+        axis == .vertical || doubleSided ? .leftToRight : layoutDirection
     }
 
     public var transitionStyle: FlipBookTransitionStyle {
@@ -204,18 +205,15 @@ public enum FlipBookNavigationPolicy {
         }
     }
 
-    /// Curl uses logical book order. The reader fixes the scroll axis to LTR
-    /// so this is the single place that mirrors physical edges for RTL books.
+    /// UIKit asks for the page on the left via "before", even when the
+    /// curl spine is on the right. Mirror a single RTL sheet exactly once.
     public static func uiKitDataSourceLogicalDelta(
         edge: FlipBookDataSourceEdge,
-        transitionStyle: FlipBookTransitionStyle,
+        transitionStyle _: FlipBookTransitionStyle,
         layoutDirection: FlipBookLayoutDirection
     ) -> Int {
         let delta = dataSourceLogicalDelta(edge: edge)
-        guard transitionStyle == .scroll, layoutDirection == .rightToLeft else {
-            return delta
-        }
-        return -delta
+        return layoutDirection == .rightToLeft ? -delta : delta
     }
 
     public static func spreadPaneOrder(layoutDirection: FlipBookLayoutDirection) -> [FlipBookPane] {

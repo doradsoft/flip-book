@@ -129,11 +129,10 @@ extension FlipBookReaderCoordinator {
         controller.delegate = self
         controller.isDoubleSided = configuration.doubleSided
         controller.view.backgroundColor = .clear
-        // Scroll edges and programmatic turns are already mirrored by the
-        // navigation policy. Keep UIKit's scroll axis physical and let each
-        // hosted page apply its own text direction. Curl still uses the spine.
-        let rightSpine = curl && configuration.navigationDirection == .rightToLeft
-        controller.view.semanticContentAttribute = rightSpine ? .forceRightToLeft : .forceLeftToRight
+        // Single-page drags and commands use physical UIKit directions for
+        // both transitions. Only a centered spread has two ordered leaves.
+        let rtlSpread = configuration.doubleSided && configuration.layoutDirection == .rightToLeft
+        controller.view.semanticContentAttribute = rtlSpread ? .forceRightToLeft : .forceLeftToRight
         controller.view.accessibilityIdentifier = container.view.accessibilityIdentifier
         if !configuration.allowsTapToTurn {
             // Disable only UIKit's own edge taps. Page controls and curl pans stay active.

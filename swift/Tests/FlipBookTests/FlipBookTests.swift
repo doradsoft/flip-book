@@ -17,6 +17,9 @@ final class FlipBookTests: XCTestCase {
         XCTAssertTrue(spread.doubleSided)
         XCTAssertEqual(spread.spineLocation, .midpoint)
         XCTAssertTrue(spread.usesSpread)
+        XCTAssertTrue(FlipBookNavigationPolicy.programmaticDirectionIsForward(
+            from: 0, to: 1, transitionStyle: spread.transitionStyle, layoutDirection: spread.navigationDirection
+        ))
     }
 
     func testTopBoundPagesKeepTheirTextDirectionWithAndWithoutMotion() {
@@ -37,7 +40,7 @@ final class FlipBookTests: XCTestCase {
         }
     }
 
-    func testScrollDataSourceDirectionFlipsOnlyForRightToLeftScroll() {
+    func testPhysicalLeftEdgeRevealsTheNextHebrewPageForScrollAndCurl() {
         XCTAssertEqual(
             FlipBookNavigationPolicy.uiKitDataSourceLogicalDelta(
                 edge: .before,
@@ -60,7 +63,7 @@ final class FlipBookTests: XCTestCase {
                 transitionStyle: .pageCurl,
                 layoutDirection: .rightToLeft
             ),
-            -1
+            1
         )
         XCTAssertEqual(
             FlipBookNavigationPolicy.uiKitDataSourceLogicalDelta(
@@ -253,10 +256,10 @@ final class FlipBookTests: XCTestCase {
         XCTAssertEqual(config.spineLocation, .minimum)
     }
 
-    func testProgrammaticDirectionMatchesPhysicalScrollAndLogicalCurlOrder() {
+    func testProgrammaticDirectionMatchesPhysicalSinglePageTurns() {
         for style in [FlipBookTransitionStyle.scroll, .pageCurl] {
             for direction in [FlipBookLayoutDirection.rightToLeft, .leftToRight] {
-                let nextIsOnLeft = style == .scroll && direction == .rightToLeft
+                let nextIsOnLeft = direction == .rightToLeft
                 for delta in [-1, 1] {
                     XCTAssertEqual(
                         FlipBookNavigationPolicy.programmaticDirectionIsForward(
