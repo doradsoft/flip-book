@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.view.View
 import kotlin.math.min
@@ -18,6 +19,14 @@ internal class PageCurl(
     private val crease = Matrix()
     private val page = Matrix()
     private val shadow = gradient(0x63312215, 0x20312215, 0x00312215)
+    private val edgeColors = intArrayOf(0x40312215, 0x12312215, 0x00312215)
+    private val edgeShadow = gradient(*edgeColors)
+    private val sideShadow = Paint().apply {
+        shader = LinearGradient(0f, 0f, 0f, 1f, edgeColors, null, Shader.TileMode.CLAMP)
+    }
+    private val cornerShadow = Paint().apply {
+        shader = RadialGradient(0f, 0f, 1f, edgeColors, null, Shader.TileMode.CLAMP)
+    }
     private val roll = gradient(
         0x80513117.toInt(), 0x26a37e52, 0x99ffffff.toInt(), 0x50ffffff, 0x00ffffff,
     )
@@ -67,17 +76,40 @@ internal class PageCurl(
         canvas.concat(page)
         val w = leaf.width.toFloat()
         val h = leaf.height.toFloat()
-        val edge = if (direction > 0) 0f else w
-        val beforeEdge = canvas.save()
-        canvas.translate(edge, 0f)
-        shade(canvas, shadow, -direction * radius, h + radius)
-        canvas.restoreToCount(beforeEdge)
+        castShadow(canvas, w, h, radius)
         canvas.clipRect(0f, 0f, w, h)
         canvas.drawColor(0xfffff8e7.toInt())
         paintPage(canvas, leaf)
         canvas.drawColor(0xe6fff8e7.toInt())
         canvas.concat(crease)
         shade(canvas, roll, -radius * 2f, span)
+        canvas.restoreToCount(saved)
+    }
+
+    // In reflected sheet coordinates the free edge is finite. Join its shadow to the
+    // narrower side shadows with quarter ellipses that share the same falloff.
+    private fun castShadow(canvas: Canvas, w: Float, h: Float, radius: Float) {
+        val saved = canvas.save()
+        if (direction < 0) {
+            canvas.translate(w, 0f)
+            canvas.scale(-1f, 1f)
+        }
+        val depth = radius * 0.72f
+        val side = radius * 0.24f
+        shadowEnd(canvas, w, depth, -side)
+        canvas.translate(0f, h)
+        shadowEnd(canvas, w, depth, side)
+        canvas.scale(-depth, 1f)
+        canvas.drawRect(0f, -h, 1f, 0f, edgeShadow)
+        canvas.restoreToCount(saved)
+    }
+
+    private fun shadowEnd(canvas: Canvas, w: Float, depth: Float, side: Float) {
+        val saved = canvas.save()
+        canvas.scale(1f, side)
+        canvas.drawRect(0f, 0f, w, 1f, sideShadow)
+        canvas.scale(-depth, 1f)
+        canvas.drawRect(0f, 0f, 1f, 1f, cornerShadow)
         canvas.restoreToCount(saved)
     }
 

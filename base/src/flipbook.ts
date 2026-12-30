@@ -2102,77 +2102,74 @@ class FlipBook {
 		this.onDragEnd({ velocityX: 0, velocityY: 0 }, !commit, commit);
 	}
 
+	private lockDragAxis(event: DragInput): void {
+		if (this.touchDirectionLock !== "none") return;
+		if (event.pointerType !== "touch" && !event.srcEvent?.type.startsWith("touch")) return;
+		const dx = Number.isFinite(event.deltaX) ? Math.abs(event.deltaX) : 0;
+		const dy = Number.isFinite(event.deltaY) ? Math.abs(event.deltaY) : 0;
+		if (Math.max(dx, dy) > FlipBook.DIRECTION_LOCK_THRESHOLD) {
+			this.touchDirectionLock = dx >= dy ? "horizontal" : "vertical";
+		}
+	}
+
+	private isContentScroll(event: DragInput): boolean {
+		const otherAxis = this.isVertical ? "horizontal" : "vertical";
+		return event.pointerType !== "mouse" && this.touchDirectionLock === otherAxis;
+	}
+
+	private isProtectedDrag(event: DragInput): boolean {
+		return (
+			this.gestureStartedInNoFlipZone ?? this.isInsideNoFlipZone(event.srcEvent?.target ?? null)
+		);
+	}
+
+	private startsOnPaper(event: DragInput): boolean {
+		if (this.isProtectedDrag(event)) {
+			this.gestureStartedInNoFlipZone = true;
+			return false;
+		}
+		if (!this.isVertical) return true;
+		// Ordinary vertical gestures outside the lower edge belong to the page.
+		this.turnZoneGesture ??= this.isPointInTurnZone(
+			Number.isFinite(event.center.y) ? event.center.y : 0,
+			event.srcEvent?.target ?? null,
+		);
+		return this.turnZoneGesture;
+	}
+
+	private clearDragOrigin(): void {
+		this.pendingFlipDirection = FlipDirection.None;
+		this.pendingFlipStartingPos = 0;
+		this.pendingFlipStartingClientX = undefined;
+		this.pendingFlipStartingY = undefined;
+	}
+
 	private onDragStart(event: DragInput, fromBookmark = false) {
 		this.navigationInputGestureRejected = false;
 		this.cancelHoverUpdates();
 		if (fromBookmark) this.gestureStartedInNoFlipZone = false;
-		const isTouch = event.pointerType === "touch" || event.srcEvent?.type.startsWith("touch");
-		if (isTouch && this.touchDirectionLock === "none") {
-			const dx = Number.isFinite(event.deltaX) ? Math.abs(event.deltaX) : 0;
-			const dy = Number.isFinite(event.deltaY) ? Math.abs(event.deltaY) : 0;
-			if (Math.max(dx, dy) > FlipBook.DIRECTION_LOCK_THRESHOLD) {
-				this.touchDirectionLock = dx >= dy ? "horizontal" : "vertical";
-			}
-		}
-		// Reject pan events that belong to a touch gesture locked to the
-		// non-flip axis (i.e. the user is scrolling, not flipping).
-		const scrollLocked = this.isVertical
-			? this.touchDirectionLock === "horizontal"
-			: this.touchDirectionLock === "vertical";
-		if (scrollLocked && event.pointerType !== "mouse") {
-			return;
-		}
-		// Do not start flip when gesture begins inside a no-flip zone (e.g. horizontal carousel)
-		if (
-			!fromBookmark &&
-			(this.gestureStartedInNoFlipZone ?? this.isInsideNoFlipZone(event.srcEvent?.target ?? null))
-		) {
-			this.gestureStartedInNoFlipZone = true;
-			return;
-		}
-		// Vertical turns only start inside the lower-edge affordance; gestures
-		// elsewhere preserve native scrolling and content interaction. Press
-		// handlers record the zone eagerly; fall back to the pan position for
-		// gestures that bypass them (synthetic or bookmark-adjacent input).
-		if (this.isVertical && !fromBookmark) {
-			if (this.turnZoneGesture === undefined) {
-				this.turnZoneGesture = this.isPointInTurnZone(
-					Number.isFinite(event.center.y) ? event.center.y : 0,
-					event.srcEvent?.target ?? null,
-				);
-			}
-			if (this.turnZoneGesture === false) return;
-		}
+		this.lockDragAxis(event);
+		if (this.isContentScroll(event)) return;
+		if (!fromBookmark && !this.startsOnPaper(event)) return;
 		if (this.canStartNavigationInput?.() === false) {
 			this.navigationInputGestureRejected = true;
 			return;
 		}
-		// Allow starting a new flip even if others are in auto-flip mode
-		// Only block if we already have a manual flip in progress
-		if (this.currentManualFlip) {
-			this.pendingFlipDirection = FlipDirection.None;
-			this.pendingFlipStartingPos = 0;
-			this.pendingFlipStartingClientX = undefined;
-			this.pendingFlipStartingY = undefined;
-			return;
-		}
+		this.clearDragOrigin();
+		if (this.currentManualFlip) return;
+		this.beginDrag(event, fromBookmark);
+	}
+
+	private beginDrag(event: DragInput, fromBookmark: boolean): void {
+		const dx = Number.isFinite(event.deltaX) ? event.deltaX : 0;
+		const dy = Number.isFinite(event.deltaY) ? event.deltaY : 0;
+		const x = event.center.x - dx;
+		const y = event.center.y - dy;
 		this.isDragging = true;
-		this.pendingFlipStartingPos = this.isVertical
-			? event.center.y - (Number.isFinite(event.deltaY) ? event.deltaY : 0)
-			: event.center.x - (Number.isFinite(event.deltaX) ? event.deltaX : 0);
-		this.pendingFlipStartingClientX = Number.isFinite(event.center.x)
-			? event.center.x - (Number.isFinite(event.deltaX) ? event.deltaX : 0)
-			: undefined;
-		this.pendingFlipStartingY = Number.isFinite(event.center.y)
-			? event.center.y - (Number.isFinite(event.deltaY) ? event.deltaY : 0)
-			: undefined;
-		this.pendingFlipDirection = FlipDirection.None;
-		if (
-			(Number.isFinite(event.deltaX) && event.deltaX !== 0) ||
-			(Number.isFinite(event.deltaY) && event.deltaY !== 0)
-		) {
-			this.onDragUpdate(event, fromBookmark);
-		}
+		this.pendingFlipStartingPos = this.isVertical ? y : x;
+		this.pendingFlipStartingClientX = Number.isFinite(event.center.x) ? x : undefined;
+		this.pendingFlipStartingY = Number.isFinite(event.center.y) ? y : undefined;
+		if (dx !== 0 || dy !== 0) this.onDragUpdate(event, fromBookmark);
 	}
 
 	private queueManualDragUpdate(event: DragInput, fromBookmark = false): void {
@@ -2214,10 +2211,7 @@ class FlipBook {
 
 	private resetNavigationGestureState(): void {
 		this.activeFlips.clear();
-		this.pendingFlipStartingPos = 0;
-		this.pendingFlipStartingClientX = undefined;
-		this.pendingFlipStartingY = undefined;
-		this.pendingFlipDirection = FlipDirection.None;
+		this.clearDragOrigin();
 		this.isDragging = false;
 		this.navigationInputGestureRejected = false;
 		this.gestureStartedInNoFlipZone = undefined;
@@ -2230,127 +2224,100 @@ class FlipBook {
 
 	private onDragUpdate(event: DragInput, fromBookmark = false) {
 		if (this.navigationInputGestureRejected || this.gestureStartedInNoFlipZone) return;
-		// Reject pan events that belong to a touch gesture locked to the
-		// non-flip axis (scrolling, not flipping).
-		const scrollLocked = this.isVertical
-			? this.touchDirectionLock === "horizontal"
-			: this.touchDirectionLock === "vertical";
-		if (scrollLocked && event.pointerType !== "mouse") {
+		if (this.isContentScroll(event) || !this.bookElement) return;
+		const active = this.currentManualFlip;
+		const start = active?.startingPos ?? this.pendingFlipStartingPos;
+		const current = this.isVertical ? event.center.y : event.center.x;
+		const delta = this.signedTravel(current - start);
+		// Established gestures use the paper's explicit dimensions. Avoid reading
+		// host geometry after each fold write, which forces synchronous layout.
+		if (active) {
+			this.applyDrag(active, event, delta);
 			return;
 		}
+		if (!fromBookmark && this.blockedDrag(event)) return;
+		const size = this.isVertical ? this.bookElement.clientHeight : this.bookElement.clientWidth;
+		if (size === 0) return;
+		this.pickUpSheet(event, start, delta, size);
+	}
 
-		// Get or create the current manual flip state
-		let flipState = this.currentManualFlip;
-		if (this.isVertical && !fromBookmark && !flipState && !this.isDragging) return;
-		if (
-			!fromBookmark &&
-			!flipState &&
-			(this.gestureStartedInNoFlipZone ?? this.isInsideNoFlipZone(event.srcEvent?.target ?? null))
-		)
-			return;
+	private blockedDrag(event: DragInput): boolean {
+		return (this.isVertical && !this.isDragging) || this.isProtectedDrag(event);
+	}
 
-		const currentPos = this.isVertical ? event.center.y : event.center.x;
-		if (!this.bookElement) return;
-		// The established gesture uses the paper's explicit layout dimensions.
-		// Reading host geometry after every fold write forces synchronous layout.
-		const bookSize = flipState
-			? undefined
-			: this.isVertical
-				? this.bookElement.clientHeight
-				: this.bookElement.clientWidth;
-		if (bookSize === 0) return;
+	private signedTravel(distance: number): number {
+		return this.isVertical || this.isLTR ? -distance : distance;
+	}
 
-		// Calculate delta along the flip axis. Vertical forward is an upward
-		// drag, matching horizontal LTR's leftward drag — both read as positive.
-		const startingPos = flipState?.startingPos ?? this.pendingFlipStartingPos;
-		const delta = this.isVertical
-			? startingPos - currentPos
-			: this.isLTR
-				? startingPos - currentPos
-				: currentPos - startingPos;
-		const perpendicularMove = this.isVertical
-			? Number.isFinite(event.center.x) && this.pendingFlipStartingClientX !== undefined
-				? event.center.x - this.pendingFlipStartingClientX
-				: 0
-			: Number.isFinite(event.center.y) && this.pendingFlipStartingY !== undefined
-				? event.center.y - this.pendingFlipStartingY
-				: 0;
-		if (
-			!flipState &&
-			delta === 0 &&
-			(!this.isDragging || perpendicularMove === 0 || event.pointerType === "touch")
-		)
-			return;
+	private canPullCorner(event: DragInput): boolean {
+		if (!this.isDragging || event.pointerType === "touch") return false;
+		const current = this.isVertical ? event.center.x : event.center.y;
+		const origin = this.isVertical ? this.pendingFlipStartingClientX : this.pendingFlipStartingY;
+		return Number.isFinite(current) && origin !== undefined && current !== origin;
+	}
 
-		// Determine direction on first meaningful movement
-		const direction =
-			flipState?.direction ??
-			(this.pendingFlipDirection !== FlipDirection.None
-				? this.pendingFlipDirection
-				: delta === 0
-					? this.isVertical
-						? startingPos >= this.getBindingClientY()
-							? FlipDirection.Forward
-							: FlipDirection.Backward
-						: this.isLTR === startingPos >= this.getSpineClientX()
-							? FlipDirection.Forward
-							: FlipDirection.Backward
-					: delta > 0
-						? FlipDirection.Forward
-						: FlipDirection.Backward);
+	private dragDirection(start: number, delta: number): FlipDirection {
+		if (this.pendingFlipDirection !== FlipDirection.None) return this.pendingFlipDirection;
+		// A perpendicular mouse pull takes its direction from the side of the spine.
+		const forward =
+			delta !== 0
+				? delta > 0
+				: this.isVertical
+					? start >= this.getBindingClientY()
+					: this.isLTR === start >= this.getSpineClientX();
+		return forward ? FlipDirection.Forward : FlipDirection.Backward;
+	}
 
-		// Lock in direction for this flip
-		if (this.pendingFlipDirection === FlipDirection.None) {
-			this.pendingFlipDirection = direction;
+	private pickUpSheet(event: DragInput, startingPos: number, delta: number, size: number): void {
+		if (delta === 0 && !this.canPullCorner(event)) return;
+		const direction = this.dragDirection(startingPos, delta);
+		this.pendingFlipDirection = direction;
+		for (const state of this.activeFlips.values()) {
+			if (state.isDuringAutoFlip && state.direction !== direction) return;
 		}
+		const leaf = this.getNextAvailableLeaf(direction);
+		if (!leaf) return;
 
-		// Block starting a new flip in opposite direction while auto-flip is in progress
-		// This prevents visual glitches when swiping backward while a forward flip is animating
-		if (!flipState) {
-			for (const state of this.activeFlips.values()) {
-				if (state.isDuringAutoFlip && state.direction !== direction) {
-					// There's an auto-flip in the opposite direction - block this new flip
-					return;
-				}
-			}
-		}
+		const flipState = this.liftSheet(leaf, direction, startingPos, event.center.y);
+		this.activeFlips.set(leaf.index, flipState);
+		// The picked leaf may be buffer-hidden — reveal it before its flip starts.
+		this.updateLeavesBufferVisibility();
+		this.applyDrag(flipState, event, delta, size);
+	}
 
-		// If we don't have a flip state yet, create one
-		if (!flipState) {
-			const leaf = this.getNextAvailableLeaf(direction);
-			if (!leaf) return;
+	private liftSheet(
+		leaf: Leaf,
+		direction: FlipDirection,
+		startingPos: number,
+		y: number,
+	): FlipState {
+		const originY = this.getFoldPointerY(leaf, direction, this.pendingFlipStartingY ?? y);
+		// Read the origin before the snapshot changes scrollbar/selection
+		// styles throughout the page; the reverse order forces their layout
+		// synchronously inside the first pointer movement.
+		leaf.beginFlip();
+		// The first manual pose replaces this leaf's hover immediately. Do not
+		// redraw its resting pose before geometry/companion preparation reads.
+		this.clearHoverShadow(leaf);
+		leaf.setFoldOrigin(originY);
 
-			const originY = this.getFoldPointerY(
-				leaf,
-				direction,
-				this.pendingFlipStartingY ?? event.center.y,
-			);
-			// Read the origin before the snapshot changes scrollbar/selection
-			// styles throughout the page; the reverse order forces their layout
-			// synchronously inside the first pointer movement.
-			leaf.beginFlip();
-			// The first manual pose replaces this leaf's hover immediately. Do not
-			// redraw its resting pose before geometry/companion preparation reads.
-			this.clearHoverShadow(leaf);
-			leaf.setFoldOrigin(originY);
+		return {
+			leaf,
+			direction,
+			startingPos,
+			startingY: this.pendingFlipStartingY ?? (Number.isFinite(y) ? y : undefined),
+			cornerY: originY < 0.5 ? 0 : 1,
+			delta: 0,
+			isDuringAutoFlip: false,
+		};
+	}
 
-			flipState = {
-				leaf,
-				direction,
-				startingPos,
-				startingY:
-					this.pendingFlipStartingY ??
-					(Number.isFinite(event.center.y) ? event.center.y : undefined),
-				cornerY: originY < 0.5 ? 0 : 1,
-				delta: 0,
-				isDuringAutoFlip: false,
-			};
-			this.activeFlips.set(leaf.index, flipState);
-			// The picked leaf may be buffer-hidden — reveal it before its flip starts.
-			this.updateLeavesBufferVisibility();
-		}
-
-		// Update delta
+	private applyDrag(
+		flipState: FlipState,
+		event: DragInput,
+		delta: number,
+		bookSize?: number,
+	): void {
 		flipState.delta = delta;
 		const page =
 			flipState.direction === FlipDirection.Backward
@@ -2358,29 +2325,36 @@ class FlipBook {
 				: flipState.leaf.pages[0];
 		const pageWidth = Number.parseFloat(page.style.width);
 		const pageHeight = Number.parseFloat(page.style.height);
-		const hasDimensions =
-			Number.isFinite(pageWidth) && pageWidth > 0 && Number.isFinite(pageHeight) && pageHeight > 0;
-		const rigid = flipState.leaf.pages.some((side) => side?.dataset.isCoverPage === "1");
-		if (!this.isVertical && hasDimensions && !rigid && flipState.leaf.pages[1]) {
-			const dy =
-				Number.isFinite(event.center.y) && flipState.startingY !== undefined
-					? event.center.y - flipState.startingY
-					: 0;
-			flipState.leaf.setManualFold({
-				x: (flipState.direction === FlipDirection.Forward ? 1 : -1) - delta / pageWidth,
-				y: (flipState.cornerY ?? 1) + dy / pageHeight,
-			});
+		if (this.canBendCorner(flipState.leaf, pageWidth, pageHeight)) {
+			this.dragCorner(flipState, event.center.y, pageWidth, pageHeight);
 		} else {
-			const flipLength = this.isVertical ? pageHeight : pageWidth;
-			const travel =
-				Number.isFinite(flipLength) && flipLength > 0
-					? flipLength * 2
-					: (bookSize ?? this.bookElement.clientWidth);
-			if (travel <= 0) return;
-			const position =
-				flipState.direction === FlipDirection.Forward ? delta / travel : 1 + delta / travel;
-			flipState.leaf.setManualPosition(Math.max(0, Math.min(1, position)));
+			const length = this.isVertical ? pageHeight : pageWidth;
+			this.dragFlatSheet(flipState, length, bookSize);
 		}
+	}
+
+	private canBendCorner(leaf: Leaf, width: number, height: number): boolean {
+		if (this.isVertical || !leaf.pages[1]) return false;
+		if (leaf.pages.some((side) => side?.dataset.isCoverPage === "1")) return false;
+		return Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0;
+	}
+
+	private dragCorner(state: FlipState, y: number, width: number, height: number): void {
+		const dy = Number.isFinite(y) && state.startingY !== undefined ? y - state.startingY : 0;
+		state.leaf.setManualFold({
+			x: (state.direction === FlipDirection.Forward ? 1 : -1) - state.delta / width,
+			y: (state.cornerY ?? 1) + dy / height,
+		});
+	}
+
+	private dragFlatSheet(state: FlipState, length: number, bookSize?: number): void {
+		const travel =
+			Number.isFinite(length) && length > 0
+				? length * 2
+				: (bookSize ?? this.bookElement?.clientWidth ?? 0);
+		if (travel <= 0) return;
+		const position = state.direction === FlipDirection.Forward ? 0 : 1;
+		state.leaf.setManualPosition(Math.max(0, Math.min(1, position + state.delta / travel)));
 	}
 
 	private getFoldPointerY(leaf: Leaf, direction: FlipDirection, pointerY: number): number {
@@ -2412,6 +2386,26 @@ class FlipBook {
 		return rect.top + this.bindingY * scale;
 	}
 
+	private dragDestination(
+		state: FlipState,
+		speed: number,
+		cancelled: boolean,
+		commit: boolean,
+	): FlipPosition | undefined {
+		if (state.direction === FlipDirection.None) return undefined;
+		const forward = state.direction === FlipDirection.Forward;
+		const origin = forward ? 0 : 1;
+		if (cancelled) return origin;
+		const distance = Math.abs(state.leaf.flipPosition - origin);
+		if (commit || this.shouldFinishDrag(forward, speed, distance)) return forward ? 1 : 0;
+		return origin;
+	}
+
+	private shouldFinishDrag(forward: boolean, speed: number, distance: number): boolean {
+		const towardTarget = forward ? speed : -speed;
+		return towardTarget > this.fastDeltaThreshold || distance >= 0.5;
+	}
+
 	private onDragEnd(
 		event: Pick<HammerInput, "velocityX" | "velocityY">,
 		cancelled = false,
@@ -2425,69 +2419,21 @@ class FlipBook {
 		this._suppressNextClick = true;
 
 		const flipState = this.currentManualFlip;
+		this.clearDragOrigin();
+		this.isDragging = false;
 		if (!flipState) {
-			this.pendingFlipDirection = FlipDirection.None;
-			this.pendingFlipStartingPos = 0;
-			this.pendingFlipStartingClientX = undefined;
-			this.pendingFlipStartingY = undefined;
-			this.isDragging = false;
 			this.clearHoverShadow();
 			return;
 		}
-
-		const pps = (this.isVertical ? event.velocityY : event.velocityX) * 1000; // pixels per second
-		// Fast-flip velocity toward the flip direction. Vertical forward is an
-		// upward drag (negative velocityY), paralleling horizontal LTR's leftward
-		// drag (negative velocityX); RTL horizontal mirrors the sign instead.
-		const fastForward = this.isVertical
-			? pps < -this.fastDeltaThreshold
-			: this.isLTR
-				? pps < -this.fastDeltaThreshold
-				: pps > this.fastDeltaThreshold;
-		const fastBackward = this.isVertical
-			? pps > this.fastDeltaThreshold
-			: this.isLTR
-				? pps > this.fastDeltaThreshold
-				: pps < -this.fastDeltaThreshold;
-		let flipTo: FlipPosition;
-
-		switch (flipState.direction) {
-			case FlipDirection.Forward:
-				if (!cancelled && (commit || fastForward || flipState.leaf.flipPosition >= 0.5)) {
-					flipTo = 1;
-				} else {
-					flipTo = 0;
-				}
-				break;
-			case FlipDirection.Backward:
-				if (!cancelled && (commit || fastBackward || flipState.leaf.flipPosition <= 0.5)) {
-					flipTo = 0;
-				} else {
-					flipTo = 1;
-				}
-				break;
-			default:
-				// Safety: release the drag-level flip lock if direction is unexpected.
-				flipState.leaf.endFlip();
-				this.activeFlips.delete(flipState.leaf.index);
-				this.pendingFlipDirection = FlipDirection.None;
-				this.pendingFlipStartingPos = 0;
-				this.pendingFlipStartingClientX = undefined;
-				this.pendingFlipStartingY = undefined;
-				this.isDragging = false;
-				this.scheduleContentPreparation();
-				return;
+		const speed = this.signedTravel((this.isVertical ? event.velocityY : event.velocityX) * 1000);
+		const flipTo = this.dragDestination(flipState, speed, cancelled, commit);
+		if (flipTo === undefined) {
+			flipState.leaf.endFlip();
+			this.activeFlips.delete(flipState.leaf.index);
+			this.scheduleContentPreparation();
+			return;
 		}
-
-		// Mark as auto-flip and reset pending state.
 		flipState.isDuringAutoFlip = true;
-		this.pendingFlipDirection = FlipDirection.None;
-		this.pendingFlipStartingPos = 0;
-		this.pendingFlipStartingClientX = undefined;
-		this.pendingFlipStartingY = undefined;
-		this.isDragging = false;
-		// Input no longer holds the sheet, so idle-capable scheduling may use
-		// slack in the release animation.
 		this.scheduleContentPreparation();
 
 		const targetPageIndex = Math.max(0, 2 * flipState.leaf.index + (flipTo === 1 ? 1 : -1));

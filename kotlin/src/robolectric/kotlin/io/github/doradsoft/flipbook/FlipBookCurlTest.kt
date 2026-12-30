@@ -24,6 +24,7 @@ class FlipBookCurlTest : FlipBookFixture() {
     private var time = SystemClock.uptimeMillis()
     private val down = time
 
+    /** Give each sheet a unique color so the image identifies the exposed page. */
     @Before
     fun usePaper() {
         assertEquals(FlipBook.TransitionStyle.SCROLL, book.transitionStyle)
@@ -33,6 +34,7 @@ class FlipBookCurlTest : FlipBookFixture() {
         book.pageAt(2)!!.setBackgroundColor(Color.BLUE)
     }
 
+    /** Verify the visible crease while held and restoration after cancellation. */
     @Test
     fun forwardTurnRevealsThePageBeneathAnAngledReverseAndCancelsCleanly() {
         touch(MotionEvent.ACTION_DOWN, 40f)
@@ -50,6 +52,35 @@ class FlipBookCurlTest : FlipBookFixture() {
         assertTrue(commits.isEmpty())
     }
 
+    /** The shadow follows both edges of the folded corner, even over another white sheet. */
+    @Test
+    fun lightPaperHasASoftOutlineWithoutAShadowProjectingPastTheCorner() {
+        val leaf = book.currentPage()!!.apply { setBackgroundColor(Color.WHITE) }
+        val underneath = book.pageAt(2)!!.apply { setBackgroundColor(Color.WHITE) }
+        for (direction in intArrayOf(1, -1)) {
+            val curl = PageCurl(direction) { canvas, view -> view.draw(canvas) }
+            for (grip in floatArrayOf(0.875f, 0.125f)) {
+                curl.grip = grip
+                val frame = Bitmap.createBitmap(book.width, book.height, Bitmap.Config.ARGB_8888)
+                curl.draw(Canvas(frame), leaf, underneath, 0.4f)
+                // The free corner is near (438, 278) at 40% travel. Mirror the probes for each grip and binding.
+                fun pixel(x: Int, y: Int) = frame.getPixel(
+                    if (direction > 0) x else frame.width - 1 - x,
+                    if (grip > 0.5f) y else frame.height - 1 - y,
+                )
+
+                assertEquals(Color.WHITE, pixel(460, 315))
+                assertEquals(Color.WHITE, pixel(478, 355))
+                assertTrue("Free edge", Color.green(pixel(423, 235)) in 185..245)
+                assertTrue("Side edge", Color.green(pixel(432, 287)) in 200..249)
+                val near = Color.green(pixel(440, 280))
+                val far = Color.green(pixel(445, 284))
+                assertTrue("Corner shadow should fade smoothly", near < far && far < 255)
+            }
+        }
+    }
+
+    /** The first page remains intact when the reader tries to go back again. */
     @Test
     fun reverseTurnRestoresThePreviousLeafAndStopsAtFirstPage() {
         touch(MotionEvent.ACTION_DOWN, 500f)
@@ -66,6 +97,7 @@ class FlipBookCurlTest : FlipBookFixture() {
         assertEquals(listOf(0), commits)
     }
 
+    /** Keyboard navigation animates the same fold and saves one position. */
     @Test
     fun pageKeyAnimatesTheFoldBeforeCommittingOnce() {
         book.reducedMotionProvider = { false }

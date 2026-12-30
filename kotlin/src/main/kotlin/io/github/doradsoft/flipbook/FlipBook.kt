@@ -178,10 +178,15 @@ class FlipBook private constructor(
     override fun dispatchDraw(canvas: Canvas) {
         val offset = motion.offset
         val center = position
-        if (transitionStyle == TransitionStyle.SCROLL || offset == 0f || center == null || width == 0) {
+        if (transitionStyle == TransitionStyle.SCROLL || offset == 0f || center == null) {
             super.dispatchDraw(canvas)
             return
         }
+        drawFold(canvas, center, offset)
+    }
+
+    private fun drawFold(canvas: Canvas, center: Int, offset: Float) {
+        if (width == 0) return
         val current = currentPage() ?: return
         val other = pageAt(turns.turnTarget(center, if (offset > 0) 1 else -1))
         when {

@@ -293,7 +293,8 @@ extension FlipBookReaderCoordinator {
             return hostingController(page: pages[neighbor.pageIndex], pane: neighbor.pane)
         }
         let delta = FlipBookNavigationPolicy.uiKitDataSourceLogicalDelta(
-            edge: edge, transitionStyle: configuration.transitionStyle, layoutDirection: configuration.navigationDirection
+            edge: edge, transitionStyle: configuration.transitionStyle,
+            layoutDirection: configuration.navigationDirection
         )
         let targetIndex = index + delta
         guard pages.indices.contains(targetIndex) else { return nil }
