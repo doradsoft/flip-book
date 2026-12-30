@@ -18,9 +18,9 @@ internal class PageCurl(
     var grip = 0.85f
     private val crease = Matrix()
     private val page = Matrix()
-    private val shadow = gradient(0x63312215, 0x20312215, 0x00312215)
+    private val shadow = gradient(intArrayOf(0x63312215, 0x20312215, 0x00312215))
     private val edgeColors = intArrayOf(0x40312215, 0x12312215, 0x00312215)
-    private val edgeShadow = gradient(*edgeColors)
+    private val edgeShadow = gradient(edgeColors)
     private val sideShadow = Paint().apply {
         shader = LinearGradient(0f, 0f, 0f, 1f, edgeColors, null, Shader.TileMode.CLAMP)
     }
@@ -28,7 +28,7 @@ internal class PageCurl(
         shader = RadialGradient(0f, 0f, 1f, edgeColors, null, Shader.TileMode.CLAMP)
     }
     private val roll = gradient(
-        0x80513117.toInt(), 0x26a37e52, 0x99ffffff.toInt(), 0x50ffffff, 0x00ffffff,
+        intArrayOf(0x80513117.toInt(), 0x26a37e52, 0x99ffffff.toInt(), 0x50ffffff, 0x00ffffff),
     )
 
     fun draw(canvas: Canvas, leaf: View, underneath: View, progress: Float) {
@@ -121,7 +121,7 @@ internal class PageCurl(
         canvas.restoreToCount(saved)
     }
 
-    private fun gradient(vararg colors: Int) = Paint().apply {
+    private fun gradient(colors: IntArray) = Paint().apply {
         shader = LinearGradient(0f, 0f, 1f, 0f, colors, null, Shader.TileMode.CLAMP)
     }
 }

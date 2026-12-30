@@ -2222,9 +2222,16 @@ class FlipBook {
 		this.turnZoneGesture = undefined;
 	}
 
+	private acceptsDrag(event: DragInput): boolean {
+		return (
+			!this.navigationInputGestureRejected &&
+			!this.gestureStartedInNoFlipZone &&
+			!this.isContentScroll(event)
+		);
+	}
+
 	private onDragUpdate(event: DragInput, fromBookmark = false) {
-		if (this.navigationInputGestureRejected || this.gestureStartedInNoFlipZone) return;
-		if (this.isContentScroll(event) || !this.bookElement) return;
+		if (!this.acceptsDrag(event) || !this.bookElement) return;
 		const active = this.currentManualFlip;
 		const start = active?.startingPos ?? this.pendingFlipStartingPos;
 		const current = this.isVertical ? event.center.y : event.center.x;
@@ -2235,14 +2242,14 @@ class FlipBook {
 			this.applyDrag(active, event, delta);
 			return;
 		}
-		if (!fromBookmark && this.blockedDrag(event)) return;
-		const size = this.isVertical ? this.bookElement.clientHeight : this.bookElement.clientWidth;
-		if (size === 0) return;
-		this.pickUpSheet(event, start, delta, size);
+		const size = this.dragSize(this.bookElement, event, fromBookmark);
+		if (size) this.pickUpSheet(event, start, delta, size);
 	}
 
-	private blockedDrag(event: DragInput): boolean {
-		return (this.isVertical && !this.isDragging) || this.isProtectedDrag(event);
+	private dragSize(book: HTMLElement, event: DragInput, fromBookmark: boolean): number {
+		if (!fromBookmark && ((this.isVertical && !this.isDragging) || this.isProtectedDrag(event)))
+			return 0;
+		return this.isVertical ? book.clientHeight : book.clientWidth;
 	}
 
 	private signedTravel(distance: number): number {
@@ -2433,9 +2440,12 @@ class FlipBook {
 			this.scheduleContentPreparation();
 			return;
 		}
+		this.settleDrag(flipState, flipTo);
+	}
+
+	private settleDrag(flipState: FlipState, flipTo: FlipPosition): void {
 		flipState.isDuringAutoFlip = true;
 		this.scheduleContentPreparation();
-
 		const targetPageIndex = Math.max(0, 2 * flipState.leaf.index + (flipTo === 1 ? 1 : -1));
 		const direction: PageFlipDirection = flipTo === 1 ? "forward" : "backward";
 		this.lastFlipParams = this.buildPageFlipParams(targetPageIndex, direction);
