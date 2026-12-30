@@ -82,6 +82,13 @@ export interface FlipBookOptions {
 	 * Ignored for 'horizontal'. Default: 64.
 	 */
 	bindingSize?: number;
+	/**
+	 * Let the host recognize page gestures and call dragPage and endPageDrag.
+	 * Disables built-in page pans and hover previews. The host owns pointer
+	 * capture, tap suppression, scrolling policy and the commit threshold.
+	 * Default: false.
+	 */
+	externalGestures?: boolean;
 	/** Initial mouse interaction mode. Default: 'turn'. */
 	mouseMode?: MouseMode;
 	/** Padding around the book */

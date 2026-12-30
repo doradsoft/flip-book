@@ -22,6 +22,6 @@ xcrun xcresulttool get test-results summary --path "$result" | python3 -c '
 import json, sys
 summary = json.load(sys.stdin)
 print("Gesture tests:", summary["passedTests"], "passed")
-if summary["passedTests"] < 3:
-    raise SystemExit("Expected all three scroll gesture tests to pass")
+if summary["passedTests"] < 5:
+    raise SystemExit("Expected the scroll and page curl gesture tests to pass")
 '

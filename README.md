@@ -90,6 +90,8 @@ Call `flipNext()`, `flipPrev()` or `flipToPage(index)` for animated navigation. 
 
 Readers can drag with a mouse or swipe on a touch screen. The web core uses drag distance and speed to decide whether to finish a turn. For large books, use `leavesBuffer` to limit nearby page work. [Bookmarks](docs/guides/bookmarks.md) can move with the page.
 
+In a Vanilla reader with its own pointer handlers, set `externalGestures: true` and call `dragPage(start, current)` with viewport coordinates in CSS pixels. Pass `{ x, y }` points for the original press and each movement. Call `endPageDrag(true)` to finish or `endPageDrag(false)` to cancel. The host handles tap suppression after a drag.
+
 - [Scrollable pages](docs/guides/page-scrollbars.md) show how to scroll long content without turning a page.
 - [History and downloads](docs/guides/getting-started.md#browser-history-and-downloads) cover deep links and custom exports.
 - [Web examples](docs/guides/examples.md) show how to customize controls and build a calendar.
@@ -128,6 +130,8 @@ struct Book: View {
 
 For a Hebrew scrolling reader, use `FlipBookConfiguration(transitionStyle: .scroll, layoutDirection: .rightToLeft)`. Keep pages in reading order. Drag right to advance and left to go back. A cancelled drag leaves the selection unchanged.
 
+For a top-bound calendar set `axis: .vertical` on `FlipBookConfiguration`. Swiping up advances the month in either text direction. With `transitionStyle: .pageCurl`, set `allowsTapToTurn: false` to let dates at the edge of the sheet receive taps while keeping interactive curls.
+
 ## Kotlin
 
 Compile against Android SDK 37.1 or newer (`compileSdk = 37` and `compileSdkMinor = 1` for 37.1). Enable `mavenCentral()` in `settings.gradle.kts` and add the signed library to your app module.
@@ -146,6 +150,7 @@ import io.github.doradsoft.flipbook.FlipBook
 
 fun reader(context: Context, save: (Int) -> Unit): FlipBook {
     val book = FlipBook.rightBound(context, pageRange = 1..20)
+    book.transitionStyle = FlipBook.TransitionStyle.PAGE_CURL
     book.adapter = object : FlipBook.PageAdapter {
         override fun bindPage(position: Int, recycled: View?): View =
             (recycled as? TextView ?: TextView(context)).apply { text = "Page $position" }
@@ -158,6 +163,8 @@ fun reader(context: Context, save: (Int) -> Unit): FlipBook {
 ```
 
 Add the returned view to your layout. In a right-bound Hebrew book, drag right to pull the next page in from the left, or press the left arrow. Page Down advances in every mode.
+
+Android defaults to `SCROLL`. With `PAGE_CURL`, drag anywhere on the page to lift a sheet and reveal its reverse over the next page. Arrow keys and Page Up or Page Down turn the same sheet. The reader uses the live page views, so a tap still reaches interactive content. When system animations are off, a drag follows the finger and release settles immediately.
 
 | Reader | Drag to advance | Arrow to advance |
 | --- | --- | --- |
