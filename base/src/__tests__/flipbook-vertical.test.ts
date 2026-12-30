@@ -90,6 +90,52 @@ describe("FlipBook flipAxis 'vertical'", () => {
 		} as never);
 	}
 
+	it.each(["vertical", "horizontal"] as const)(
+		"drags a %s page from a host-defined area and respects the host's release decision",
+		async (flipAxis) => {
+			vi.useFakeTimers();
+			const book = renderVertical(6, { flipAxis, direction: "rtl", externalGestures: true });
+			const start = { x: 220, y: 430 };
+			const move = (amount: number) =>
+				book.dragPage(start, {
+					x: start.x + (flipAxis === "horizontal" ? amount : 0),
+					y: start.y - (flipAxis === "vertical" ? amount : 0),
+				});
+			try {
+				const rest = pages[0].style.cssText;
+				move(45);
+				const lifted = pages[0].style.cssText;
+				expect(lifted).not.toBe(rest);
+				move(120);
+				expect(pages[0].style.cssText).not.toBe(lifted);
+				expect(book.currentPageIndex).toBe(0);
+				book.endPageDrag(false);
+				await vi.runAllTimersAsync();
+				expect(book.currentPageIndex).toBe(0);
+				move(50);
+				book.endPageDrag(true);
+				await vi.runAllTimersAsync();
+				expect(book.currentPageIndex).toBe(1);
+				move(-50);
+				book.endPageDrag(true);
+				await vi.runAllTimersAsync();
+				expect(book.currentPageIndex).toBe(0);
+			} finally {
+				book.destroy();
+				vi.useRealTimers();
+			}
+		},
+	);
+
+	it("leaves default page gestures in control unless explicitly delegated", () => {
+		const book = renderVertical();
+		const rest = pages[0].style.cssText;
+		book.dragPage({ x: 120, y: 450 }, { x: 120, y: 370 });
+		book.endPageDrag(true);
+		expect(pages[0].style.cssText).toBe(rest);
+		book.destroy();
+	});
+
 	it("marks the book vertical and centers the binding seam", () => {
 		const book = renderVertical(8);
 		expect(book.getFlipAxis()).toBe("vertical");

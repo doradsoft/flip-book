@@ -123,6 +123,55 @@ final class FlipBookReaderTests: XCTestCase {
     }
 
     @MainActor
+    func testVerticalHebrewReaderTurnsUpWithAndWithoutMotion() throws {
+        let coordinator = FlipBookReaderCoordinator<Int, Text>()
+        let container = FlipBookContainerViewController()
+        for reduced in [false, true] {
+            let reader = FlipBookReader(
+                pages: [10, 20].map { FlipBookPageDescriptor(id: $0, hasCompanion: false) },
+                selection: .constant(10),
+                configuration: FlipBookConfiguration(reduceMotion: reduced, allowsTapToTurn: false, axis: .vertical),
+                content: { id, _ in Text(String(id)) }
+            )
+            coordinator.configure(container: container, parent: reader)
+            let controller = try XCTUnwrap(container.children.first as? UIPageViewController)
+            XCTAssertEqual(controller.navigationOrientation, .vertical)
+            XCTAssertEqual(controller.transitionStyle, reduced ? .scroll : .pageCurl)
+            if !reduced { XCTAssertEqual(controller.spineLocation, .min) }
+            let first = try XCTUnwrap(controller.viewControllers?.first)
+            XCTAssertNil(coordinator.pageViewController(controller, viewControllerBefore: first))
+            let next = try XCTUnwrap(
+                coordinator.pageViewController(controller, viewControllerAfter: first) as? FlipBookHostingController
+            )
+            XCTAssertEqual(next.pageID, AnyHashable(20))
+            XCTAssertNil(coordinator.pageViewController(controller, viewControllerAfter: next))
+        }
+    }
+
+    @MainActor
+    func testInteractivePagesReserveEdgeTapsWithoutDisablingDrags() throws {
+        let coordinator = FlipBookReaderCoordinator<Int, Text>()
+        let container = FlipBookContainerViewController()
+        for enabled in [true, false, true] {
+            let reader = FlipBookReader(
+                pages: [10, 20].map { FlipBookPageDescriptor(id: $0, hasCompanion: false) },
+                selection: .constant(20),
+                configuration: FlipBookConfiguration(allowsTapToTurn: enabled),
+                content: { id, _ in Text(String(id)) }
+            )
+            coordinator.configure(container: container, parent: reader)
+            let controller = try XCTUnwrap(container.children.first as? UIPageViewController)
+            let gestures = controller.gestureRecognizers
+            let taps = gestures.compactMap { $0 as? UITapGestureRecognizer }
+            XCTAssertFalse(taps.isEmpty)
+            XCTAssertTrue(taps.allSatisfy { $0.isEnabled == enabled })
+            XCTAssertTrue(gestures.contains { !($0 is UITapGestureRecognizer) && $0.isEnabled })
+            let current = try XCTUnwrap(controller.viewControllers?.first as? FlipBookHostingController)
+            XCTAssertEqual(current.pageID, AnyHashable(20))
+        }
+    }
+
+    @MainActor
     func testHebrewScrollUsesPhysicalEdgesWithoutMirroringTheNextPageTwice() throws {
         let coordinator = FlipBookReaderCoordinator<Int, Text>()
         let container = FlipBookContainerViewController()

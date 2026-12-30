@@ -45,6 +45,10 @@ let nextHistoryOwner = 0;
  */
 let lastAuthoredUrl: string | undefined;
 
+type DragInput = Pick<HammerInput, "center" | "deltaX" | "deltaY" | "pointerType"> & {
+	srcEvent?: Event;
+};
+
 /** State for a single flip operation - enables concurrent page flipping */
 interface FlipState {
 	leaf: Leaf;
@@ -174,6 +178,7 @@ class FlipBook {
 	private readonly flipAxis: "horizontal" | "vertical" = "horizontal";
 	private readonly bindingSize: number = 64;
 	private mouseMode: MouseMode = "turn";
+	private readonly externalGestures: boolean;
 	private readonly fastDeltaThreshold: number = DEFAULT_FAST_DELTA;
 	private readonly initialTurnedLeaves: Set<number> = new Set();
 	private readonly onPageChanged?: (pageIndex: number) => void;
@@ -199,7 +204,7 @@ class FlipBook {
 	private previousVisibilityLeaves: Set<number> | undefined;
 	private manualPoseFrame: number | undefined;
 	private pendingManualPose:
-		| { event: HammerInput; fromBookmark: boolean; state: FlipState }
+		| { event: DragInput; fromBookmark: boolean; state: FlipState }
 		| undefined;
 	private bufferContentInitialized = false;
 	private measuringInitialGeometry = false;
@@ -466,6 +471,7 @@ class FlipBook {
 			options.preparedTurnRunwayLeaves == null
 				? undefined
 				: Math.max(0, Math.floor(options.preparedTurnRunwayLeaves));
+		this.externalGestures = options.externalGestures ?? false;
 		this.canStartNavigationInput = options.canStartNavigationInput;
 		this.coverPageIndices = options.coverPageIndices;
 		this.downloadEnabled = options.enableDownload !== false;
@@ -1152,35 +1158,37 @@ class FlipBook {
 			this.resizeObserver.observe(this.bookElement);
 		}
 
-		this.hammer = new Hammer(this.bookElement, {
-			touchAction: this.isVertical ? "auto" : "pan-y",
-			...(this.isVertical ? { inputClass: Hammer.TouchMouseInput } : {}),
-		});
-		// Mouse pulls can move in both axes while touch keeps native vertical scrolling.
-		this.hammer.get("pan").set({ direction: Hammer.DIRECTION_ALL });
-		this.hammer.on("panstart", this.onDragStart.bind(this));
-		this.hammer.on("panmove", this.queueManualDragUpdate.bind(this));
-		this.hammer.on("panend", this.onDragEnd.bind(this));
-		this.hammer.on("pancancel", (event) => this.onDragEnd(event, true));
-		this.bookElement.addEventListener("touchstart", this.handleTouchStart, {
-			passive: false,
-		});
-		this.bookElement.addEventListener("touchmove", this.handleTouchMove, {
-			passive: false,
-		});
-		this.bookElement.addEventListener(
-			"mousemove",
-			this.handleMouseMove as unknown as EventListener,
-		);
-		this.bookElement.addEventListener("mouseleave", this.handleMouseLeave as EventListener);
-		// Suppress click events that fire immediately after a drag gesture.
-		// This prevents child interactive elements (buttons, links) from
-		// activating when the user was actually performing a page flip.
-		this.bookElement.addEventListener(
-			"click",
-			this.handleClickAfterDrag as EventListener,
-			true, // capture phase — intercept before the click reaches any child
-		);
+		if (!this.externalGestures) {
+			this.hammer = new Hammer(this.bookElement, {
+				touchAction: this.isVertical ? "auto" : "pan-y",
+				...(this.isVertical ? { inputClass: Hammer.TouchMouseInput } : {}),
+			});
+			// Mouse pulls can move in both axes while touch keeps native vertical scrolling.
+			this.hammer.get("pan").set({ direction: Hammer.DIRECTION_ALL });
+			this.hammer.on("panstart", this.onDragStart.bind(this));
+			this.hammer.on("panmove", this.queueManualDragUpdate.bind(this));
+			this.hammer.on("panend", this.onDragEnd.bind(this));
+			this.hammer.on("pancancel", (event) => this.onDragEnd(event, true));
+			this.bookElement.addEventListener("touchstart", this.handleTouchStart, {
+				passive: false,
+			});
+			this.bookElement.addEventListener("touchmove", this.handleTouchMove, {
+				passive: false,
+			});
+			this.bookElement.addEventListener(
+				"mousemove",
+				this.handleMouseMove as unknown as EventListener,
+			);
+			this.bookElement.addEventListener("mouseleave", this.handleMouseLeave as EventListener);
+			// Suppress click events that fire immediately after a drag gesture.
+			// This prevents child interactive elements (buttons, links) from
+			// activating when the user was actually performing a page flip.
+			this.bookElement.addEventListener(
+				"click",
+				this.handleClickAfterDrag as EventListener,
+				true, // capture phase — intercept before the click reaches any child
+			);
+		}
 		// Reconcile the initial pass now that covered-pane preparation can be
 		// deferred instead of hiding every nonessential pane synchronously.
 		this.updateLeavesBufferVisibility();
@@ -2071,7 +2079,30 @@ class FlipBook {
 		return undefined;
 	}
 
-	private onDragStart(event: HammerInput, fromBookmark = false) {
+	/**
+	 * Update a host-recognized drag in viewport CSS pixels. Pass the original
+	 * press and the latest point on every move. The first move chooses the
+	 * leaf and corner, subsequent moves bend the same sheet. Requires externalGestures.
+	 */
+	dragPage(start: { x: number; y: number }, current: { x: number; y: number }): void {
+		if (!this.externalGestures || !this.bookElement) return;
+		const input: DragInput = {
+			center: current,
+			deltaX: current.x - start.x,
+			deltaY: current.y - start.y,
+			pointerType: "mouse",
+		};
+		if (this.isDragging) this.queueManualDragUpdate(input, true);
+		else if (this.activeFlips.size === 0) this.onDragStart(input, true);
+	}
+
+	/** Settle a host-recognized drag on the destination or return to the starting page. */
+	endPageDrag(commit: boolean): void {
+		if (!this.externalGestures || !this.isDragging) return;
+		this.onDragEnd({ velocityX: 0, velocityY: 0 }, !commit, commit);
+	}
+
+	private onDragStart(event: DragInput, fromBookmark = false) {
 		this.navigationInputGestureRejected = false;
 		this.cancelHoverUpdates();
 		if (fromBookmark) this.gestureStartedInNoFlipZone = false;
@@ -2144,7 +2175,7 @@ class FlipBook {
 		}
 	}
 
-	private queueManualDragUpdate(event: HammerInput, fromBookmark = false): void {
+	private queueManualDragUpdate(event: DragInput, fromBookmark = false): void {
 		const state = this.currentManualFlip;
 		if (
 			!this.keepPageContentLayout ||
@@ -2197,7 +2228,7 @@ class FlipBook {
 		this.turnZoneGesture = undefined;
 	}
 
-	private onDragUpdate(event: HammerInput, fromBookmark = false) {
+	private onDragUpdate(event: DragInput, fromBookmark = false) {
 		if (this.navigationInputGestureRejected || this.gestureStartedInNoFlipZone) return;
 		// Reject pan events that belong to a touch gesture locked to the
 		// non-flip axis (scrolling, not flipping).
@@ -2381,7 +2412,11 @@ class FlipBook {
 		return rect.top + this.bindingY * scale;
 	}
 
-	private onDragEnd(event: HammerInput, cancelled = false) {
+	private onDragEnd(
+		event: Pick<HammerInput, "velocityX" | "velocityY">,
+		cancelled = false,
+		commit = false,
+	) {
 		this.navigationInputGestureRejected = false;
 		this.flushPendingManualPose();
 		this.gestureStartedInNoFlipZone = undefined;
@@ -2418,14 +2453,14 @@ class FlipBook {
 
 		switch (flipState.direction) {
 			case FlipDirection.Forward:
-				if (!cancelled && (fastForward || flipState.leaf.flipPosition >= 0.5)) {
+				if (!cancelled && (commit || fastForward || flipState.leaf.flipPosition >= 0.5)) {
 					flipTo = 1;
 				} else {
 					flipTo = 0;
 				}
 				break;
 			case FlipDirection.Backward:
-				if (!cancelled && (fastBackward || flipState.leaf.flipPosition <= 0.5)) {
+				if (!cancelled && (commit || fastBackward || flipState.leaf.flipPosition <= 0.5)) {
 					flipTo = 0;
 				} else {
 					flipTo = 1;

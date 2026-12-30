@@ -12,9 +12,29 @@ final class FlipBookTests: XCTestCase {
         XCTAssertEqual(single.layoutDirection, .rightToLeft)
         XCTAssertEqual(single.spineLocation, .maximum)
         XCTAssertFalse(single.doubleSided)
+        XCTAssertTrue(single.allowsTapToTurn)
+        XCTAssertEqual(single.axis, .horizontal)
         XCTAssertTrue(spread.doubleSided)
         XCTAssertEqual(spread.spineLocation, .midpoint)
         XCTAssertTrue(spread.usesSpread)
+    }
+
+    func testTopBoundPagesKeepTheirTextDirectionWithAndWithoutMotion() {
+        for direction in [FlipBookLayoutDirection.leftToRight, .rightToLeft] {
+            var config = FlipBookConfiguration(
+                layoutDirection: direction, usesSpread: true, allowsTapToTurn: false, axis: .vertical)
+            for reduced in [false, true] {
+                config.reduceMotion = reduced
+                XCTAssertEqual(config.transitionStyle, reduced ? .scroll : .pageCurl)
+                XCTAssertEqual(config.layoutDirection, direction)
+                XCTAssertEqual(config.spineLocation, .minimum)
+                XCTAssertFalse(config.allowsTapToTurn)
+                XCTAssertFalse(config.doubleSided)
+                XCTAssertEqual(FlipBookNavigationPolicy.uiKitDataSourceLogicalDelta(
+                    edge: .after, transitionStyle: config.transitionStyle, layoutDirection: config.navigationDirection
+                ), 1)
+            }
+        }
     }
 
     func testScrollDataSourceDirectionFlipsOnlyForRightToLeftScroll() {

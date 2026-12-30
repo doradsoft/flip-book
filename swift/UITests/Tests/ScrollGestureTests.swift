@@ -7,7 +7,7 @@ final class ScrollGestureTests: XCTestCase {
     private let snapshotTimeout: TimeInterval = 30
 
     @MainActor
-    private func launch(calendar: Bool = false, english: Bool = false) -> XCUIApplication {
+    private func launch(calendar: Bool = false, english: Bool = false, curl: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = [
@@ -16,6 +16,8 @@ final class ScrollGestureTests: XCTestCase {
         ]
         if english { app.launchArguments.append("--english") }
         if calendar { app.launchArguments.append("--calendar") }
+        if curl { app.launchArguments.append("--curl") }
+        if curl && calendar { app.launchArguments.append("--vertical") }
         app.launch()
         XCTAssertTrue(app.staticTexts["position"].waitForExistence(timeout: snapshotTimeout))
         return app
@@ -46,6 +48,38 @@ final class ScrollGestureTests: XCTestCase {
         let change = XCTNSPredicateExpectation(predicate: predicate, object: position)
         let result = XCTWaiter.wait(for: [change], timeout: snapshotTimeout)
         XCTAssertEqual(result, .completed, "Expected \(expected), saw \(position.label)", line: line)
+    }
+
+    @MainActor
+    func testHebrewCurlLeavesEdgeTapsToPageContent() {
+        let app = launch(curl: true)
+        let book = reader(in: app)
+        let left = book.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.55))
+        let right = book.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.55))
+        left.tap()
+        XCTAssertEqual(app.staticTexts["taps"].label, "Taps 1")
+        assertPage(0, turns: 0, in: app)
+        left.press(forDuration: 0.08, thenDragTo: right, withVelocity: .fast, thenHoldForDuration: 0.15)
+        assertPage(1, turns: 1, in: app)
+        right.press(forDuration: 0.08, thenDragTo: left, withVelocity: .fast, thenHoldForDuration: 0.15)
+        assertPage(0, turns: 2, in: app)
+        XCTAssertEqual(app.staticTexts["taps"].label, "Taps 1")
+    }
+
+    @MainActor
+    func testHebrewCalendarCurlsUpAndReturnsDown() {
+        let app = launch(calendar: true, curl: true)
+        let book = reader(in: app)
+        let bottom = book.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.97))
+        let top = book.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.03))
+        bottom.tap()
+        XCTAssertEqual(app.staticTexts["taps"].label, "Taps 1")
+        assertPage(5, turns: 0, in: app)
+        bottom.press(forDuration: 0.08, thenDragTo: top, withVelocity: .fast, thenHoldForDuration: 0.15)
+        assertPage(6, turns: 1, in: app)
+        top.press(forDuration: 0.08, thenDragTo: bottom, withVelocity: .fast, thenHoldForDuration: 0.15)
+        assertPage(5, turns: 2, in: app)
+        XCTAssertEqual(app.staticTexts["taps"].label, "Taps 1")
     }
 
     @MainActor

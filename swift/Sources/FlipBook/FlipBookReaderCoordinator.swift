@@ -122,7 +122,7 @@ extension FlipBookReaderCoordinator {
         let curl = configuration.transitionStyle == .pageCurl
         let controller = UIPageViewController(
             transitionStyle: curl ? .pageCurl : .scroll,
-            navigationOrientation: .horizontal,
+            navigationOrientation: configuration.axis == .vertical ? .vertical : .horizontal,
             options: curl ? [.spineLocation: NSNumber(value: uiKitSpineLocation.rawValue)] : nil
         )
         controller.dataSource = self
@@ -132,9 +132,15 @@ extension FlipBookReaderCoordinator {
         // Scroll edges and programmatic turns are already mirrored by the
         // navigation policy. Keep UIKit's scroll axis physical and let each
         // hosted page apply its own text direction. Curl still uses the spine.
-        let rightSpine = curl && configuration.layoutDirection == .rightToLeft
+        let rightSpine = curl && configuration.navigationDirection == .rightToLeft
         controller.view.semanticContentAttribute = rightSpine ? .forceRightToLeft : .forceLeftToRight
         controller.view.accessibilityIdentifier = container.view.accessibilityIdentifier
+        if !configuration.allowsTapToTurn {
+            // Disable only UIKit's own edge taps. Page controls and curl pans stay active.
+            for case let tap as UITapGestureRecognizer in controller.gestureRecognizers {
+                tap.isEnabled = false
+            }
+        }
         pageController = controller
         container.install(controller)
     }
@@ -225,7 +231,7 @@ extension FlipBookReaderCoordinator {
     private func navigationDirection(to index: Int) -> UIPageViewController.NavigationDirection {
         let forward = FlipBookNavigationPolicy.programmaticDirectionIsForward(
             from: currentIndex, to: index, transitionStyle: configuration.transitionStyle,
-            layoutDirection: configuration.layoutDirection
+            layoutDirection: configuration.navigationDirection
         )
         return forward ? .forward : .reverse
     }
@@ -288,7 +294,7 @@ extension FlipBookReaderCoordinator {
             return hostingController(page: pages[neighbor.pageIndex], pane: neighbor.pane)
         }
         let delta = FlipBookNavigationPolicy.uiKitDataSourceLogicalDelta(
-            edge: edge, transitionStyle: configuration.transitionStyle, layoutDirection: configuration.layoutDirection
+            edge: edge, transitionStyle: configuration.transitionStyle, layoutDirection: configuration.navigationDirection
         )
         let targetIndex = index + delta
         guard pages.indices.contains(targetIndex) else { return nil }

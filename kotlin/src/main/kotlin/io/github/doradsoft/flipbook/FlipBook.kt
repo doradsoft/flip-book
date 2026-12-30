@@ -1,6 +1,7 @@
 package io.github.doradsoft.flipbook
 
 import android.content.Context
+import android.graphics.Canvas
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -8,6 +9,7 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.OverScroller
 
 private interface PageNavigation {
@@ -40,6 +42,18 @@ class FlipBook private constructor(
 
     /** Layout and arrow-key direction, including for [rightBound] books. */
     val direction: ReadingDirection = order.direction
+
+    /** How a turn moves the two pages. Both styles use the same gestures and adapter. */
+    enum class TransitionStyle { SCROLL, PAGE_CURL }
+
+    /** Opt into a folded sheet with a shaded reverse. Existing readers scroll by default. */
+    var transitionStyle = TransitionStyle.SCROLL
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    private val curl by lazy { PageCurl(-order.nextPageSide, ::drawPage) }
 
     /** Create a book over the given inclusive logical range. */
     constructor(
@@ -161,6 +175,30 @@ class FlipBook private constructor(
 
     override fun computeScroll() = motion.advance()
 
+    override fun dispatchDraw(canvas: Canvas) {
+        val offset = motion.offset
+        val center = position
+        if (transitionStyle == TransitionStyle.SCROLL || offset == 0f || center == null || width == 0) {
+            super.dispatchDraw(canvas)
+            return
+        }
+        val current = currentPage() ?: return
+        val other = pageAt(turns.turnTarget(center, if (offset > 0) 1 else -1))
+        when {
+            other == null || other === current -> drawPage(canvas, current)
+            offset > 0 -> curl.draw(canvas, current, other, offset / width)
+            else -> curl.draw(canvas, other, current, 1f + offset / width)
+        }
+    }
+
+    // Keep the physical layout for hit testing. Both sheets stay fixed beneath the moving fold.
+    private fun drawPage(canvas: Canvas, page: View) {
+        val saved = canvas.save()
+        canvas.translate(-page.left.toFloat(), 0f)
+        drawChild(canvas, page, drawingTime)
+        canvas.restoreToCount(saved)
+    }
+
     private class AttachedPages : PageNavigation {
         private class Page(val view: View, val importance: Int = view.importantForAccessibility) {
             val focus = PageFocus(view)
@@ -251,6 +289,9 @@ class FlipBook private constructor(
                 if (turns.shouldFocusOnTouch(keyboardTurnsAllowed(), hasFocus(), editing)) requestFocus()
                 reset()
                 tracker = VelocityTracker.obtain()
+                if (transitionStyle == TransitionStyle.PAGE_CURL && !motion.settling) {
+                    curl.grip = event.y / height.coerceAtLeast(1)
+                }
                 gesture.begin(event.x, event.y, interrupting = motion.settling)
                 motion.interrupt()
             }
@@ -293,7 +334,9 @@ class FlipBook private constructor(
     }
 
     private inner class PageMotion {
-        private val scroller = OverScroller(context)
+        private val slide = OverScroller(context)
+        private val turn by lazy { OverScroller(context, AccelerateDecelerateInterpolator()) }
+        private var scroller = slide
         private var pending: Int? = null
         val settling: Boolean get() = pending != null
         var offset = 0f
@@ -313,12 +356,16 @@ class FlipBook private constructor(
         fun turnFromKey(center: Int, delta: Int, event: KeyEvent) {
             if (!turns.startsKeyboardTurn(event.action, event.repeatCount, touch.dragging || settling)) return
             val target = turns.turnTarget(center, delta)
-            if (target != center) animateTo(center, target)
+            if (target != center) {
+                if (transitionStyle == TransitionStyle.PAGE_CURL) curl.grip = 0.85f
+                animateTo(center, target)
+            }
         }
 
         fun drag(center: Int, movement: Float) {
             offset = turns.drag(center, offset, movement, width)
             pages.layout()
+            if (transitionStyle == TransitionStyle.PAGE_CURL) invalidate()
         }
 
         fun animateTo(center: Int, target: Int) {
@@ -329,7 +376,9 @@ class FlipBook private constructor(
             if (duration == 0 || start == end) {
                 finishSettle()
             } else {
-                scroller.startScroll(start, 0, end - start, 0, duration)
+                val curling = transitionStyle == TransitionStyle.PAGE_CURL
+                scroller = if (curling) turn else slide
+                scroller.startScroll(start, 0, end - start, 0, if (curling) duration * 2 else duration)
                 postInvalidateOnAnimation()
             }
         }
@@ -348,6 +397,7 @@ class FlipBook private constructor(
             val target = pending ?: return
             pending = null
             offset = 0f
+            if (transitionStyle == TransitionStyle.PAGE_CURL) invalidate()
             if (target == position) {
                 pages.layout()
             } else {

@@ -15,6 +15,12 @@ public enum FlipBookTransitionStyle: String, Codable, Equatable, Sendable {
     case scroll
 }
 
+public enum FlipBookAxis: String, Codable, Equatable, Sendable {
+    case horizontal
+    /// A top-bound calendar. Swipe up to advance, regardless of the page's text direction.
+    case vertical
+}
+
 public enum FlipBookSpineLocation: String, Codable, Equatable, Sendable {
     case minimum
     case midpoint
@@ -26,6 +32,14 @@ public struct FlipBookConfiguration: Equatable, Sendable {
     public var layoutDirection: FlipBookLayoutDirection
     public var usesSpread: Bool
     public var reduceMotion: Bool
+    /// Set to false to reserve edge taps for interactive content while retaining drag turns.
+    public var allowsTapToTurn: Bool
+    public var axis: FlipBookAxis
+
+    // Text direction is independent of the ordering of vertically stacked pages.
+    var navigationDirection: FlipBookLayoutDirection {
+        axis == .vertical ? .leftToRight : layoutDirection
+    }
 
     public var transitionStyle: FlipBookTransitionStyle {
         get { reduceMotion ? .scroll : preferredTransition }
@@ -34,23 +48,27 @@ public struct FlipBookConfiguration: Equatable, Sendable {
 
     // A centered curl requires exactly two physical leaves. A scrolling
     // spread instead renders both panes inside one hosted controller.
-    public var doubleSided: Bool { usesSpread && transitionStyle == .pageCurl }
+    public var doubleSided: Bool { usesSpread && transitionStyle == .pageCurl && axis == .horizontal }
 
     public var spineLocation: FlipBookSpineLocation {
         if doubleSided { return .midpoint }
-        return layoutDirection == .rightToLeft ? .maximum : .minimum
+        return navigationDirection == .rightToLeft ? .maximum : .minimum
     }
 
     public init(
         transitionStyle: FlipBookTransitionStyle = .pageCurl,
         layoutDirection: FlipBookLayoutDirection = .rightToLeft,
         usesSpread: Bool = false,
-        reduceMotion: Bool = false
+        reduceMotion: Bool = false,
+        allowsTapToTurn: Bool = true,
+        axis: FlipBookAxis = .horizontal
     ) {
         preferredTransition = transitionStyle
         self.layoutDirection = layoutDirection
         self.usesSpread = usesSpread
         self.reduceMotion = reduceMotion
+        self.allowsTapToTurn = allowsTapToTurn
+        self.axis = axis
     }
 
     public static func hebrew(usesSpread: Bool, reduceMotion: Bool = false) -> FlipBookConfiguration {
