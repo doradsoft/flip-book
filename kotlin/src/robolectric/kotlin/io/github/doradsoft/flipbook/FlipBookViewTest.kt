@@ -90,6 +90,14 @@ class FlipBookViewTest : FlipBookFixture() {
         assertEquals(nextMeasures, next.measureCount)
     }
 
+    /** Changing how turns move requires a fresh physical layout pass. */
+    @Test
+    fun `changing transition style schedules relayout`() {
+        assertFalse(book.isLayoutRequested)
+        book.transitionStyle = FlipBook.TransitionStyle.PAGE_CURL
+        assertTrue(book.isLayoutRequested)
+    }
+
     /** Replacing an adapter must release its views with their original focus settings. */
     @Test
     fun `focus follows the visible page and detached pages regain their own policies`() {

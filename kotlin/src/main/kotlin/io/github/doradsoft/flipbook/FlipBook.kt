@@ -50,6 +50,8 @@ class FlipBook private constructor(
     var transitionStyle = TransitionStyle.SCROLL
         set(value) {
             field = value
+            // Scroll turns translate fixed pages while curls still move their physical layout.
+            requestLayout()
             invalidate()
         }
 
