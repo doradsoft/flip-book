@@ -50,6 +50,8 @@ class FlipBook private constructor(
     var transitionStyle = TransitionStyle.SCROLL
         set(value) {
             field = value
+            // Scroll turns translate fixed pages while curls still move their physical layout.
+            requestLayout()
             invalidate()
         }
 
@@ -120,10 +122,12 @@ class FlipBook private constructor(
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val height = MeasureSpec.getSize(heightMeasureSpec)
         forEachPage { _, view ->
-            view.measure(
-                MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
-            )
+            if (view.isLayoutRequested || view.measuredWidth != width || view.measuredHeight != height) {
+                view.measure(
+                    MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
+                )
+            }
         }
         setMeasuredDimension(width, height)
     }
@@ -250,6 +254,7 @@ class FlipBook private constructor(
             current?.focus?.restore()
             if (followFocus && current?.view?.requestFocus(FOCUS_FORWARD) != true) book.requestFocus()
             window.forEach { index, page ->
+                page.view.translationX = 0f
                 if (index != center) page.focus.block()
             }
             book.requestLayout()
@@ -266,9 +271,15 @@ class FlipBook private constructor(
         fun layout() {
             val center = book.position ?: return
             val offset = book.motion.offset
+            val scrolling = book.transitionStyle == TransitionStyle.SCROLL
+            val physicalOffset = if (scrolling) 0f else offset
+            val translationX = if (scrolling) book.turns.pageTranslationX(offset) else 0f
             window.forEach { index, page ->
-                val left = book.turns.pageLeft(center, index, book.width, offset)
+                val left = book.turns.pageLeft(center, index, book.width, physicalOffset)
                 page.view.layout(left, 0, left + book.width, book.height)
+                if (page.view.translationX != translationX) {
+                    page.view.translationX = translationX
+                }
                 page.view.importantForAccessibility = if (index == center && offset == 0f) {
                     page.importance
                 } else {

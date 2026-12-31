@@ -29,8 +29,10 @@ class FlipBookTouchTest : FlipBookFixture() {
         current.isClickable = true
         touch(ACTION_DOWN, 100f)
         touch(ACTION_MOVE, 340f)
-        assertEquals(240, current.left)
-        assertEquals(240 - book.width, next.left)
+        assertEquals(0, current.left)
+        assertEquals(-book.width, next.left)
+        assertEquals(240f, visualLeft(current), 0f)
+        assertEquals(240f - book.width, visualLeft(next), 0f)
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, current.importantForAccessibility)
         assertSame(current, book.currentPage())
         assertTrue(commits.isEmpty())
@@ -39,6 +41,7 @@ class FlipBookTouchTest : FlipBookFixture() {
         layoutBook()
         assertSame(next, book.currentPage())
         assertEquals(0, next.left)
+        assertEquals(0f, next.translationX, 0f)
         assertEquals(listOf(2), commits)
     }
 
@@ -49,10 +52,12 @@ class FlipBookTouchTest : FlipBookFixture() {
         val importance = current.importantForAccessibility
         touch(ACTION_DOWN, 520f)
         touch(ACTION_MOVE, 100f)
-        assertEquals(-420, current.left)
+        assertEquals(0, current.left)
+        assertEquals(-420f, visualLeft(current), 0f)
         touch(ACTION_CANCEL, 100f)
         assertSame(current, book.currentPage())
         assertEquals(0, current.left)
+        assertEquals(0f, current.translationX, 0f)
         assertEquals(importance, current.importantForAccessibility)
         assertTrue(commits.isEmpty())
 
@@ -108,6 +113,8 @@ class FlipBookTouchTest : FlipBookFixture() {
 
     private var eventTime = SystemClock.uptimeMillis()
     private var downTime = eventTime
+
+    private fun visualLeft(view: View): Float = view.left + view.translationX
 
     private fun touch(action: Int, x: Float, y: Float = 100f) {
         eventTime += 16
