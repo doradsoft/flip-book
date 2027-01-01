@@ -1,6 +1,6 @@
 {
 	"name": "html-flip-book-react-example",
-	"version": "0.1.7",
+	"version": "0.1.9",
 
 	"private": true,
 	"description": "Flipbook component for HTML",
