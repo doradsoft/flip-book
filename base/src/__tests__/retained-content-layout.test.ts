@@ -171,9 +171,11 @@ describe("retained content layout", () => {
 			enableHistory: false,
 		});
 		book.render(container);
+		expect(prepareLeaf).not.toHaveBeenCalled();
+		frame();
+		expect(prepareLeaf).not.toHaveBeenCalled();
+		frame();
 		expect(prepareLeaf).toHaveBeenCalled();
-		frame();
-		frame();
 		const moving = updateLeaf.mock.calls.filter(
 			([, leafFrame]) => leafFrame.position > 0 && leafFrame.position < 1,
 		);

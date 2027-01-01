@@ -1,5 +1,5 @@
 import { act, render, screen } from "@testing-library/react";
-import { createRef, Profiler } from "react";
+import { createRef, Profiler, StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FlipBook, type FlipBookHandle } from "../FlipBook";
 import { NextButton } from "../toolbar/NextButton";
@@ -178,6 +178,21 @@ describe("FlipBook React Component", () => {
 		const { container } = render(<FlipBook pages={pages} className="test-flipbook" debug={true} />);
 
 		expect(mocked.instances[0].render).toHaveBeenCalledWith(container.firstChild, true);
+	});
+
+	it("reuses the mounted engine across StrictMode effect replay", () => {
+		const pages = [<div key="1">Page 1</div>];
+
+		const { unmount } = render(
+			<StrictMode>
+				<FlipBook pages={pages} className="test-flipbook" />
+			</StrictMode>,
+		);
+
+		expect(mocked.instances[0].render).toHaveBeenCalledTimes(1);
+		expect(mocked.instances[0].destroy).not.toHaveBeenCalled();
+		unmount();
+		expect(mocked.instances[0].destroy).toHaveBeenCalledTimes(1);
 	});
 
 	it("binds same-className books to their own roots (issue #333)", async () => {

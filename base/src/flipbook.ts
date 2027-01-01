@@ -1689,8 +1689,6 @@ class FlipBook {
 					? 1 - NAVIGATION_RENDERER_WARMUP_POSITION
 					: undefined;
 		if (warmupPosition === undefined) return undefined;
-		const frame = leaf.transformFrame;
-		if (frame) this.bookmarkLayer?.prepareLeaf(leaf.index, frame, leaf.pages[0]);
 		leaf.prepareFlipRenderer(true);
 		return { leaf, warmupPosition };
 	}
@@ -1740,6 +1738,8 @@ class FlipBook {
 			}
 			if (warmup.step === 1) {
 				for (const { leaf, warmupPosition } of warmup.poses) {
+					const frame = leaf.transformFrame;
+					if (frame) this.bookmarkLayer?.prepareLeaf(leaf.index, frame, leaf.pages[0]);
 					if (!leaf.isFlipping) leaf.applyRendererWarmupTransform(warmupPosition);
 				}
 				warmup.step = 2;

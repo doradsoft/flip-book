@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { FlipBook as FlipBookBase } from "html-flip-book-vanilla";
 import { Children, createContext, createRef, StrictMode, useContext, useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Bookmark, type BookmarkProvider, FlipBook, type FlipBookHandle } from "../FlipBook";
@@ -19,6 +20,21 @@ afterEach(() => {
 });
 
 describe("React bookmarks", () => {
+	it("applies a stable provider once across StrictMode effect replay", async () => {
+		const setProvider = vi.spyOn(FlipBookBase.prototype, "setBookmarkProvider");
+		const provider: BookmarkProvider = {
+			getBookmarks: () => [chapter],
+			renderBookmark: (bookmark) => <strong>{bookmark.label}</strong>,
+		};
+		render(
+			<StrictMode>
+				<FlipBook enableBookmarks pages={pages} bookmarkProvider={provider} />
+			</StrictMode>,
+		);
+		await screen.findByRole("button", { name: chapter.label });
+		expect(setProvider).toHaveBeenCalledTimes(1);
+	});
+
 	it("does not traverse the page tree when bookmark portals refresh after consecutive commits", async () => {
 		const ref = createRef<FlipBookHandle>();
 		const brief = vi.fn((bookmark: Bookmark) => <strong>{bookmark.label}</strong>);

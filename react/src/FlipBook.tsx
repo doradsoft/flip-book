@@ -26,6 +26,7 @@ import {
 	useEffect,
 	useImperativeHandle,
 	useLayoutEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
@@ -90,21 +91,42 @@ function idlePageMountScheduler():
 	};
 }
 
+const PageShell = memo(function PageShell({
+	className,
+	direction,
+	content,
+}: {
+	className: string;
+	direction: "ltr" | "rtl";
+	content: React.ReactNode;
+}) {
+	return (
+		<div className={className}>
+			<div className="flipbook-page-scrollport">
+				<div className="flipbook-page-content" dir={direction}>
+					{content}
+				</div>
+			</div>
+		</div>
+	);
+});
+
 /** Bookmark updates must not reconcile the surrounding scripture/page tree. */
 const BookmarkPortals = memo(function BookmarkPortals({
 	bookmarkProvider,
 	flipBook,
+	hostRef,
 }: {
 	bookmarkProvider: BookmarkProvider | undefined;
 	flipBook: FlipBookBase;
+	hostRef: React.RefObject<HTMLDivElement | null>;
 }) {
 	const [bookmarkSlots, setBookmarkSlots] = useState<BookmarkSlot[]>([]);
-	useEffect(() => {
-		if (!bookmarkProvider) {
-			setBookmarkSlots([]);
-			return;
-		}
-		let active = true;
+	const portalsActiveRef = useRef(false);
+	const appliedProviderRef = useRef<BaseBookmarkProvider | undefined>(undefined);
+	const cancelProviderRemovalRef = useRef<(() => void) | undefined>(undefined);
+	const provider = useMemo<BaseBookmarkProvider | undefined>(() => {
+		if (!bookmarkProvider) return undefined;
 		const slots = new Map<string, BookmarkSlot>();
 		const renderSlot = (bookmark: Bookmark, expanded: boolean): HTMLElement => {
 			const key = `${expanded ? "expanded" : "brief"}:${bookmark.id}`;
@@ -125,7 +147,7 @@ const BookmarkPortals = memo(function BookmarkPortals({
 			slot.bookmark = bookmark;
 			return slot.element;
 		};
-		const provider: BaseBookmarkProvider = {
+		const baseProvider: BaseBookmarkProvider = {
 			...bookmarkProvider,
 			getBookmarks: (context) => {
 				const bookmarks = bookmarkProvider.getBookmarks(context);
@@ -134,7 +156,7 @@ const BookmarkPortals = memo(function BookmarkPortals({
 					if (!ids.has(slot.bookmark.id)) slots.delete(key);
 				}
 				queueMicrotask(() => {
-					if (!active) return;
+					if (!portalsActiveRef.current || appliedProviderRef.current !== baseProvider) return;
 					for (const [id, slot] of slots) {
 						if (!slot.element.isConnected) slots.delete(id);
 					}
@@ -149,12 +171,33 @@ const BookmarkPortals = memo(function BookmarkPortals({
 				? (bookmark) => renderSlot(bookmark, true)
 				: undefined,
 		};
-		flipBook.setBookmarkProvider(provider);
+		return baseProvider;
+	}, [bookmarkProvider]);
+	useEffect(() => {
+		if (!provider) {
+			setBookmarkSlots([]);
+			return;
+		}
+		cancelProviderRemovalRef.current?.();
+		cancelProviderRemovalRef.current = undefined;
+		portalsActiveRef.current = true;
+		if (appliedProviderRef.current !== provider) {
+			flipBook.setBookmarkProvider(provider);
+			appliedProviderRef.current = provider;
+		}
 		return () => {
-			active = false;
-			flipBook.setBookmarkProvider(undefined);
+			portalsActiveRef.current = false;
+			let cancelled = false;
+			queueMicrotask(() => {
+				if (cancelled) return;
+				if (appliedProviderRef.current === provider) appliedProviderRef.current = undefined;
+				if (hostRef.current?.isConnected) flipBook.setBookmarkProvider(undefined);
+			});
+			cancelProviderRemovalRef.current = () => {
+				cancelled = true;
+			};
 		};
-	}, [bookmarkProvider, flipBook]);
+	}, [provider, flipBook, hostRef]);
 	return (
 		<>
 			{bookmarkSlots.map(({ key, bookmark, element, renderer }) =>
@@ -496,6 +539,8 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 		const activeLeavesRef = useRef(new Set<number>());
 		const pointerHeldRef = useRef(false);
 		const navigationInputReadyRef = useRef(!preparedTurnRunwayEnabled);
+		const renderedHostRef = useRef<{ host: HTMLElement; debug: boolean } | undefined>(undefined);
+		const cancelScheduledDestroyRef = useRef<(() => void) | undefined>(undefined);
 		const mountedPageIndicesRef = useRef<ReadonlySet<number> | undefined>(undefined);
 		const materializingPageRef = useRef<number | undefined>(undefined);
 		const retiringPageRef = useRef<number | undefined>(undefined);
@@ -751,10 +796,20 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 		);
 
 		useEffect(() => {
+			cancelScheduledDestroyRef.current?.();
+			cancelScheduledDestroyRef.current = undefined;
 			const currentFlipBook = flipBook;
 			const host = hostRef.current;
 			if (!host) return;
-			currentFlipBook.render(host, debug);
+			const rendered = renderedHostRef.current;
+			if (!rendered) {
+				currentFlipBook.render(host, debug);
+				renderedHostRef.current = { host, debug };
+			} else if (rendered.host !== host || rendered.debug !== debug) {
+				currentFlipBook.destroy();
+				currentFlipBook.render(host, debug);
+				renderedHostRef.current = { host, debug };
+			}
 			if (mouseModeStorageKey) {
 				try {
 					const savedMode = localStorage.getItem(mouseModeStorageKey);
@@ -768,7 +823,20 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 
 			// Cleanup function to destroy Hammer instance and event listeners
 			return () => {
-				currentFlipBook.destroy();
+				if (!host.isConnected) {
+					currentFlipBook.destroy();
+					if (renderedHostRef.current?.host === host) renderedHostRef.current = undefined;
+					return;
+				}
+				let cancelled = false;
+				queueMicrotask(() => {
+					if (cancelled) return;
+					currentFlipBook.destroy();
+					if (renderedHostRef.current?.host === host) renderedHostRef.current = undefined;
+				});
+				cancelScheduledDestroyRef.current = () => {
+					cancelled = true;
+				};
 			};
 		}, [debug, mouseModeStorageKey, flipBook]);
 
@@ -1076,19 +1144,19 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 				}}
 			>
 				{pagesWithKeys.map((_, index) => (
-					<div
+					<PageShell
 						// biome-ignore lint/suspicious/noArrayIndexKey: stable slot identity for buffer/mount correctness
 						key={`page-${index}`}
 						className={getPageClassName(index)}
-					>
-						<div className="flipbook-page-scrollport">
-							<div className="flipbook-page-content" dir={direction}>
-								{renderPageContent(index)}
-							</div>
-						</div>
-					</div>
+						direction={direction}
+						content={renderPageContent(index)}
+					/>
 				))}
-				<BookmarkPortals bookmarkProvider={bookmarkProvider} flipBook={flipBook} />
+				<BookmarkPortals
+					bookmarkProvider={bookmarkProvider}
+					flipBook={flipBook}
+					hostRef={hostRef}
+				/>
 			</div>
 		);
 	},
