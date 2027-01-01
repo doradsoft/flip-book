@@ -91,6 +91,26 @@ function idlePageMountScheduler():
 	};
 }
 
+const PageShell = memo(function PageShell({
+	className,
+	direction,
+	content,
+}: {
+	className: string;
+	direction: "ltr" | "rtl";
+	content: React.ReactNode;
+}) {
+	return (
+		<div className={className}>
+			<div className="flipbook-page-scrollport">
+				<div className="flipbook-page-content" dir={direction}>
+					{content}
+				</div>
+			</div>
+		</div>
+	);
+});
+
 /** Bookmark updates must not reconcile the surrounding scripture/page tree. */
 const BookmarkPortals = memo(function BookmarkPortals({
 	bookmarkProvider,
@@ -1124,17 +1144,13 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 				}}
 			>
 				{pagesWithKeys.map((_, index) => (
-					<div
+					<PageShell
 						// biome-ignore lint/suspicious/noArrayIndexKey: stable slot identity for buffer/mount correctness
 						key={`page-${index}`}
 						className={getPageClassName(index)}
-					>
-						<div className="flipbook-page-scrollport">
-							<div className="flipbook-page-content" dir={direction}>
-								{renderPageContent(index)}
-							</div>
-						</div>
-					</div>
+						direction={direction}
+						content={renderPageContent(index)}
+					/>
 				))}
 				<BookmarkPortals
 					bookmarkProvider={bookmarkProvider}
