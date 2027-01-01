@@ -881,20 +881,31 @@ const FlipBookReact = forwardRef<FlipBookHandle, FlipBookProps>(
 			keepPageContentLayout &&
 			typeof requestAnimationFrame === "function" &&
 			typeof cancelAnimationFrame === "function";
-		// The first commit must already contain both directions' immediate
-		// turning leaves and underlays. A reader can start a turn in the first
-		// frame after the spread appears; deferring those faces lets their first
-		// raster compete with that turn. The wider handoff window still uses the
-		// staged queue below instead of forcing several distant chapter trees
-		// through style/layout before first paint.
+		// The first commit always needs the visible spread. Without an explicit
+		// prepared runway, input is not gated, so the immediate turning leaves and
+		// underlays must be there too. When a runway is configured, input stays
+		// closed until its pages have mounted; runway-covered neighbors can use the
+		// staged queue instead of forcing several chapter trees into first paint.
 		const initialStagedPageIndices = new Set<number>();
 		for (let index = currentPageIndex - 2; index <= currentPageIndex + 3; index++) {
-			if (index >= 0 && index < totalPages) initialStagedPageIndices.add(index);
+			if (index < 0 || index >= totalPages) continue;
+			const visibleSpread = index === currentPageIndex || index === currentPageIndex + 1;
+			const gatedByRunway = preparedTurnRunwayEnabled && turnRunwayPageIndices?.has(index) === true;
+			if (visibleSpread || !gatedByRunway) initialStagedPageIndices.add(index);
 		}
 		const inflightLeafIndices = Array.from(inflightLeavesRef.current);
-		const requiredForTurn = (index: number) =>
-			(index >= flipBook.currentPageIndex - 2 && index <= flipBook.currentPageIndex + 3) ||
-			inflightLeafIndices.some((leaf) => index >= leaf * 2 - 1 && index <= leaf * 2 + 2);
+		const requiredForTurn = (index: number) => {
+			const runwayGated =
+				preparedTurnRunwayEnabled &&
+				!navigationInputReadyRef.current &&
+				turnRunwayPageIndices?.has(index) === true;
+			return (
+				(index >= flipBook.currentPageIndex - 2 &&
+					index <= flipBook.currentPageIndex + 3 &&
+					!runwayGated) ||
+				inflightLeafIndices.some((leaf) => index >= leaf * 2 - 1 && index <= leaf * 2 + 2)
+			);
+		};
 		const previousMounted = mountedPageIndicesRef.current;
 		const mountedPageIndices = (() => {
 			if (!canStagePages || !desiredPageIndices) return desiredPageIndices;
