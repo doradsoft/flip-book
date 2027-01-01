@@ -902,6 +902,7 @@ export class BookmarkLayer {
 		const raw =
 			view.getComputedStyle(this.element).getPropertyValue(property) ||
 			view.getComputedStyle(this.host).getPropertyValue(property);
+		if (!raw.trim()) return fallback;
 		if (/^\s*\d+(\.\d+)?(px)?\s*$/.test(raw)) return Number.parseFloat(raw);
 		const resolved = Number.parseFloat(view.getComputedStyle(this.depthMeasure)[dimension]);
 		return Number.isFinite(resolved) && resolved >= 0 ? resolved : fallback;

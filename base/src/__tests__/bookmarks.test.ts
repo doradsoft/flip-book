@@ -207,6 +207,22 @@ describe("BookmarkLayer", () => {
 		expect(layer.refreshForNavigation().left).toBe(80);
 	});
 
+	it("uses default measurements without reading the hidden layout probe", () => {
+		layer.setProvider({ getBookmarks: () => bookmarks });
+		const probe = host.querySelector(".flipbook-bookmarks__measure");
+		const original = window.getComputedStyle.bind(window);
+		const read = vi.spyOn(window, "getComputedStyle").mockImplementation((element) => {
+			expect(element).not.toBe(probe);
+			return original(element);
+		});
+		try {
+			layer.layout({ left: 100, top: 40, width: 600, height: 500 });
+			expect(layer.getInsets()).toEqual({ top: 0, right: 52, bottom: 0, left: 52 });
+		} finally {
+			read.mockRestore();
+		}
+	});
+
 	it("reads rail measurements before writing a new layout", () => {
 		layer.setProvider({ getBookmarks: () => bookmarks });
 		layer.layout({ left: 100, top: 40, width: 600, height: 500 });
