@@ -488,7 +488,7 @@ describe("FlipBook React Component", () => {
 		);
 		try {
 			expect(ref.current?.isNavigationInputReady?.()).toBe(false);
-			for (let page = 4; page <= 9; page++) {
+			for (let page = 2; page <= 9; page++) {
 				queue.step();
 				expect(idle.callbacks.size).toBe(1);
 				idle.step();
@@ -523,11 +523,11 @@ describe("FlipBook React Component", () => {
 			expect(engine.options.preparedTurnRunwayLeaves).toBe(4);
 			expect((engine.options.canStartNavigationInput as () => boolean)()).toBe(false);
 			expect(ref.current?.isNavigationInputReady?.()).toBe(false);
-			for (const index of [0, 1, 2, 3]) expect(screen.getByText(`Runway ${index}`)).toBeTruthy();
-			expect(screen.queryByText("Runway 4")).toBeNull();
+			for (const index of [0, 1]) expect(screen.getByText(`Runway ${index}`)).toBeTruthy();
+			expect(screen.queryByText("Runway 2")).toBeNull();
 			expect(screen.queryByText("Runway 9")).toBeNull();
 
-			for (let page = 4; page <= 9; page++) {
+			for (let page = 2; page <= 9; page++) {
 				queue.step();
 				queue.step();
 				expect(screen.getByText(`Runway ${page}`)).toBeTruthy();
@@ -560,7 +560,11 @@ describe("FlipBook React Component", () => {
 		);
 		try {
 			expect(ref.current?.isNavigationInputReady?.()).toBe(false);
-			for (const page of [23, 16, 15, 14]) {
+			expect(screen.getByText("Deep runway 19")).toBeTruthy();
+			expect(screen.getByText("Deep runway 20")).toBeTruthy();
+			expect(screen.queryByText("Deep runway 18")).toBeNull();
+			expect(screen.queryByText("Deep runway 21")).toBeNull();
+			for (const page of [21, 18, 22, 17, 23, 16, 15, 14]) {
 				queue.step();
 				queue.step();
 				expect(screen.getByText(`Deep runway ${page}`)).toBeTruthy();
@@ -609,7 +613,7 @@ describe("FlipBook React Component", () => {
 				screen.getByRole("textbox", { name: "Go to page" }).hasAttribute("disabled");
 			expect(nextDisabled()).toBe(true);
 			expect(indicatorDisabled()).toBe(true);
-			for (let page = 4; page <= 9; page++) {
+			for (let page = 2; page <= 9; page++) {
 				queue.step();
 				queue.step();
 			}
@@ -626,6 +630,40 @@ describe("FlipBook React Component", () => {
 			rendered.unmount();
 			queue.restore();
 			vi.useRealTimers();
+		}
+	});
+
+	it("forces immediate turn pages after the explicit runway opens input", () => {
+		const queue = mockPageFrames();
+		const ref = createRef<FlipBookHandle>();
+		const rendered = render(
+			<FlipBook
+				ref={ref}
+				pages={Array.from({ length: 30 }, (_, index) => `Ready runway ${index}`)}
+				leavesBuffer={0}
+				keepPageContentLayout
+				preparedTurnRunwayLeaves={4}
+			/>,
+		);
+		try {
+			for (let page = 2; page <= 9; page++) {
+				queue.step();
+				queue.step();
+			}
+			queue.step();
+			queue.step();
+			expect(ref.current?.isNavigationInputReady?.()).toBe(true);
+
+			const engine = mocked.instances[0];
+			engine.currentPageIndex = 13;
+			act(() => (engine.options.onPageChanged as (index: number) => void)(13));
+			for (const index of [11, 12, 13, 14, 15, 16]) {
+				expect(screen.getByText(`Ready runway ${index}`)).toBeTruthy();
+			}
+			expect(screen.queryByText("Ready runway 17")).toBeNull();
+		} finally {
+			rendered.unmount();
+			queue.restore();
 		}
 	});
 
